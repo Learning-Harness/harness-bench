@@ -635,6 +635,8 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
 
     function Panel(props) {
       const t = props.t;
+      const inTab = props.mode === 'tab';
+      const sidebar = !inTab && props.openCharts && props.openCharts.available();
       const [open, setOpen] = useState(false);
       const [loading, setLoading] = useState(false);
       const [error, setError] = useState(null);
@@ -706,17 +708,16 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         return () => document.removeEventListener('keydown', onKeyDown);
       }, [open]);
 
-      const toggle = useCallback(() => setOpen((value) => !value), []);
+      const toggle = useCallback(() => {
+        if (sidebar) props.openCharts.toggle();
+        else setOpen((value) => !value);
+      }, [sidebar, props.openCharts]);
       const headline = scorecard ? `${scorecard.composite.score} (${scorecard.composite.grade})` : '';
 
       const body = [];
-      if (live) body.push(h(LiveSection, { key: 'live', live, t }));
+      if (live) body.push(h(LiveSection, { key: 'live', live, t, hideAlerts: Array.isArray(live.series) && live.series.length > 0 }));
       const chartTimeline = live && Array.isArray(live.series) && live.series.length > 0 ? live : savedCard && savedCard.timeline;
-      if (props.openCharts && props.openCharts.available()) {
-        body.push(h('button', { type: 'button', className: 'hb-icon hb-open-charts', key: 'charts', onClick: () => props.openCharts.open() }, '▤ ' + t('openCharts')));
-      } else if (chartTimeline) {
-        body.push(h(Charts, { key: 'charts', timeline: chartTimeline, t }));
-      }
+      const charts = chartTimeline ? h(Charts, { key: 'charts', timeline: chartTimeline, t }) : null;
       if (scorecard) {
         body.push(
           h('div', { className: 'hb-sub', key: 'source' }, liveCard ? `${t('liveSource')}${liveCard.partial ? ` · ${t('partial')}` : ''}` : t('savedSource')),
@@ -850,6 +851,35 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         );
       }
 
+      if (charts) body.push(charts);
+
+      const header = h(
+        'header',
+        { className: 'hb-head', key: 'head' },
+        h(
+          'div',
+          { className: 'hb-head-text' },
+          live ? h('span', { className: 'hb-title' }, h('span', { className: 'hb-dot', style: { background: statusColor(live.status), marginRight: 6 }, 'aria-hidden': true }), t('title')) : h('span', { className: 'hb-title' }, t('title')),
+          h(
+            'span',
+            { className: 'hb-sub' },
+            scorecard
+              ? `${scorecard.harness ? scorecard.harness.name : ''}${scorecard.harness && scorecard.harness.version ? ` · ${scorecard.harness.version}` : ''}`
+              : t('open'),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'hb-actions' },
+          h('button', { type: 'button', className: 'hb-icon', onClick: load, 'aria-label': t('refresh') }, t('refresh')),
+          inTab ? null : h('button', { type: 'button', className: 'hb-icon', onClick: toggle, 'aria-label': t('close') }, '✕'),
+        ),
+      );
+
+      if (inTab) {
+        return h('div', { className: 'hb-root hb-tab' }, h('style', null, STYLES), header, ...body);
+      }
+
       return h(
         'div',
         { className: 'hb-root' },
@@ -860,7 +890,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
             type: 'button',
             className: 'hb-pill',
             onClick: toggle,
-            'aria-expanded': open,
+            'aria-expanded': sidebar ? undefined : open,
             title: t('title'),
           },
           h(
@@ -874,77 +904,12 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           live ? h('span', { className: 'hb-dot', style: { background: statusColor(live.status) }, title: t('liveTitle') }) : null,
           headline ? h('span', { className: 'hb-badge' }, headline) : null,
         ),
-        open
-          ? h(
-              'section',
-              { className: 'hb-panel', 'aria-label': t('title') },
-              h(
-                'header',
-                { className: 'hb-head' },
-                h(
-                  'div',
-                  { className: 'hb-head-text' },
-                  h('span', { className: 'hb-title' }, t('title')),
-                  h(
-                    'span',
-                    { className: 'hb-sub' },
-                    scorecard
-                      ? `${scorecard.harness ? scorecard.harness.name : ''}${scorecard.harness && scorecard.harness.version ? ` · ${scorecard.harness.version}` : ''}`
-                      : t('open'),
-                  ),
-                ),
-                h(
-                  'div',
-                  { className: 'hb-actions' },
-                  h('button', { type: 'button', className: 'hb-icon', onClick: load, 'aria-label': t('refresh') }, t('refresh')),
-                  h('button', { type: 'button', className: 'hb-icon', onClick: toggle, 'aria-label': t('close') }, '✕'),
-                ),
-              ),
-              ...body,
-            )
-          : null,
+        open && !sidebar ? h('section', { className: 'hb-panel', 'aria-label': t('title') }, header, ...body) : null,
       );
     }
 
     const TAB_ID = '@local/harness-bench/charts';
     const TAB_KIND = 'harness-bench';
-
-    /** Right-sidebar tab: live figures and the four charts for this session. */
-    function ChartsTab(props) {
-      const t = props.t;
-      const live = typeof props.useProjection === 'function' ? props.useProjection('harnessBench') : undefined;
-      const [saved, setSaved] = useState(null);
-      const base = (typeof window !== 'undefined' && window.__HARNESS_BENCH_API__) || '/harness-bench/api';
-      const hasLive = Boolean(live && Array.isArray(live.series) && live.series.length > 0);
-      useEffect(() => {
-        if (hasLive) return undefined;
-        let cancelled = false;
-        fetch(base + '/latest', { headers: { accept: 'application/json' } })
-          .then((response) => (response.ok ? response.json() : null))
-          .then((payload) => {
-            if (!cancelled) setSaved(payload && payload.empty === false ? payload.scorecard : null);
-          })
-          .catch(() => {});
-        return () => {
-          cancelled = true;
-        };
-      }, [base, hasLive]);
-      const timeline = hasLive ? live : saved && saved.timeline;
-      return h(
-        'div',
-        { className: 'hb-root hb-tab' },
-        h('style', null, STYLES),
-        h(
-          'header',
-          { className: 'hb-live-head' },
-          live ? h('span', { className: 'hb-dot', style: { background: statusColor(live.status) }, 'aria-hidden': true }) : null,
-          h('span', { className: 'hb-title' }, t('chartsTitle')),
-          h('span', { className: 'hb-sub' }, hasLive ? t('liveTitle') : saved ? t('savedSource') + ' · ' + saved.runId : ''),
-        ),
-        live ? h(LiveSection, { live, t, hideAlerts: true }) : null,
-        h(Charts, { timeline, t }),
-      );
-    }
 
     return {
       inject: ['slots'],
@@ -952,7 +917,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         const t = makeTranslator(ctx);
         // Optional right-sidebar tab (ui-chat's pattern): without the sidebar
         // the composer panel draws the charts inline instead.
-        const opener = { current: null, available: () => opener.current !== null, open: () => opener.current && opener.current() };
+        const opener = { current: null, available: () => opener.current !== null, toggle: () => opener.current && opener.current() };
         if (typeof ctx.inject === 'function') {
           ctx.inject(['sidebarRightTabs', 'sidebarRight'], (scope) => {
             scope.effect(() =>
@@ -960,14 +925,22 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
                 id: TAB_ID,
                 kind: TAB_KIND,
                 priority: 'extension',
-                title: () => t('chartsTitle'),
-                guide: [{ id: 'charts', order: 40, title: () => t('chartsTitle'), description: () => t('chartsGuide') }],
+                title: () => t('title'),
+                guide: [{ id: 'charts', order: 40, title: () => t('title'), description: () => t('chartsGuide') }],
               }),
             );
             scope.slots.inject('sidebar.right.pane.tab', () =>
-              scope.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, (tabProps) => h(ChartsTab, Object.assign({}, tabProps, { key: tabProps.sessionId, t }))),
+              scope.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, (tabProps) => h(Panel, Object.assign({}, tabProps, { key: tabProps.sessionId, t, mode: 'tab' }))),
             );
-            opener.current = () => scope.sidebarRight.openTab(TAB_KIND);
+            // Pill click: collapse when the panel is showing, else open (or focus) the tab.
+            opener.current = () => {
+              const right = scope.sidebarRight;
+              const expanded = typeof right.isExpanded === 'function' && right.isExpanded();
+              const tabs = right.openTabs && typeof right.openTabs.getSnapshot === 'function' ? right.openTabs.getSnapshot() : [];
+              const ours = Array.isArray(tabs) && tabs.some((tab) => tab && tab.kind === TAB_KIND);
+              if (expanded && ours && typeof right.toggleExpanded === 'function') right.toggleExpanded();
+              else right.openTab(TAB_KIND);
+            };
             scope.effect(() => () => {
               opener.current = null;
             });

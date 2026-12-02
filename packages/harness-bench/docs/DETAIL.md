@@ -34,7 +34,7 @@ Cảnh báo live (ngưỡng lấy từ `thresholds` và `live`):
 
 ### Biểu đồ
 
-Tab **Biểu đồ Harness Bench** ở panel bên phải (mở bằng nút *Biểu đồ* trong panel dưới ô soạn tin, hoặc từ dấu cộng của panel phải) vẽ 4 biểu đồ cho phiên đang mở:
+Toàn bộ bảng điểm nằm trong tab **Harness Bench** ở panel bên phải. Dưới ô soạn tin chỉ còn pill *Harness Bench* (điểm + chấm trạng thái): bấm để mở tab, bấm lần nữa để thu panel. Panel phải có thể thu/mở như mọi tab khác của DSH. Dưới bảng điểm là 4 biểu đồ cho phiên đang mở:
 
 | Biểu đồ | Cho thấy |
 | --- | --- |
