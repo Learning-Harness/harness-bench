@@ -1,0 +1,277 @@
+/**
+ * Bench engine: orchestrates read → normalize → classify → score → store,
+ * and serves the small read-only JSON surface the Web panel uses.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { normalize } from './adapters/index.js';
+import { loadSuite, loadTask, listSuites } from './dataset.js';
+import { auditProject } from './project/audit.js';
+import { renderReport } from './report.js';
+import { runTask } from './runner.js';
+import { buildTimeline } from './live/timeline.js';
+import { buildScorecard } from './rubric.js';
+import { readSessionFile } from './session-file.js';
+import { Store } from './store.js';
+import { slug, stamp } from './util.js';
+
+export class BenchEngine {
+  constructor(config) {
+    this.config = config;
+    this.store = new Store(config.resultsDir);
+    /** LiveMonitor while the plugin runs inside a DSH Host; null in tests and CLI use. */
+    this.live = null;
+  }
+
+  /** Live sessions and their turn-end scorecards (empty when not running live). */
+  liveSessions() {
+    return this.live ? this.live.list() : [];
+  }
+
+  suites() {
+    return listSuites(this.config.dataDir);
+  }
+
+  suite(id) {
+    return loadSuite(this.config.dataDir, id);
+  }
+
+  /**
+   * Analyze one harness log.
+   * @param {{source?:string, adapter?:string, suite?:string, task?:string, harness?:string, save?:boolean}} input
+   */
+  scan(input = {}) {
+    const source = input.source ?? 'latest';
+    if (typeof source === 'string' && /^live(:|$)/.test(source)) {
+      if (!this.live) throw new Error('live measurement is not running (no session service in this process, or live.enabled is false)');
+      const sessionId = source.slice(5) || null;
+      const { outcome, promptHash, ...rest } = input;
+      return this.live.scoreSession(sessionId, { ...rest, save: input.save !== false });
+    }
+    const file = readSessionFile(source, {
+      maxBytes: this.config.maxSourceBytes,
+      sessionsDir: this.config.sessionsDir,
+    });
+    return this.scoreRecords(file.records, file, input);
+  }
+
+  /** Run one task end to end on the configured harness (see runner.js). */
+  runTask(input) {
+    return runTask(this, input);
+  }
+
+  /**
+   * Score already-parsed records. Shared by file scans and live sessions.
+   * @param {object[]} records - header + events.
+   * @param {{file:string|null, sha256?:string|null, bytes?:number, frames?:number, badLines?:number}} file - source facts.
+   * @param {{adapter?:string, suite?:string, task?:string, harness?:string, save?:boolean, runId?:string, notes?:string[]}} input
+   */
+  scoreRecords(records, file, input = {}) {
+    const adapterId = input.adapter ?? 'auto';
+    let task = null;
+    if (input.task) {
+      const suiteId = input.suite ?? 'core';
+      task = loadTask(this.config.dataDir, suiteId, input.task);
+    }
+    const { run, adapter } = normalize(records, file, file.badLines ?? 0, adapterId);
+    for (const note of input.notes ?? []) run.meta.notes.push(note);
+    if (typeof input.harness === 'string' && input.harness.trim()) run.harness.name = input.harness.trim();
+
+    if (this.config.maxToolCalls > 0 && run.calls.length > this.config.maxToolCalls) {
+      run.meta.notes.push(`Only the first ${this.config.maxToolCalls} of ${run.calls.length} tool calls are scored`);
+      run.calls = run.calls.slice(0, this.config.maxToolCalls);
+    }
+    if (task) {
+      // Only the runner, which sent the prompt itself, may attest it.
+      run.meta.task = { suite: task.suiteId, id: task.id, title: task.title, promptHash: input.promptHash ?? null };
+      run.meta.notes.push(`Task checklist attached: ${task.suiteId}/${task.id}`);
+    }
+
+    const runId = input.save === false && input.runId ? input.runId : this.nextRunId(run);
+    const outcome = input.outcome ?? null;
+    if (outcome) run.meta.outcome = outcome;
+    const scorecard = buildScorecard(run, { config: this.config, task, runId, outcome });
+    if (outcome) scorecard.outcome = outcome;
+    // Saved with the run so its charts can be redrawn and compared later.
+    scorecard.timeline = buildTimeline(records, run, this.config, adapter?.id ?? adapterId);
+    let saved = null;
+    if (input.save !== false) {
+      scorecard.reportPath = this.store.saveReport(runId, renderReport(scorecard, run));
+      saved = this.store.saveRun(run, scorecard);
+    }
+    return { run, scorecard, adapter, task, saved };
+  }
+
+  /**
+   * Audit a finished project on Harness Evidence and Harness Effectiveness.
+   * @param {{path?:string, name?:string, save?:boolean}} input
+   */
+  auditProject(input = {}) {
+    const target = typeof input.path === 'string' && input.path.trim() ? input.path.trim() : process.cwd();
+    const name = typeof input.name === 'string' && input.name.trim() ? input.name.trim() : path.basename(path.resolve(target));
+    const runId = this.nextRunId({ harness: { name } }, '-audit');
+    const { scorecard, audit } = auditProject(this.config, { path: target, name }, runId);
+    let saved = null;
+    if (input.save !== false) {
+      scorecard.reportPath = this.store.saveReport(runId, renderReport(scorecard, audit));
+      saved = this.store.saveRun(audit, scorecard);
+    }
+    return { scorecard, audit, saved };
+  }
+
+  nextRunId(run, suffix = '') {
+    const base = `${stamp()}-${slug(run.harness.name)}${suffix}`;
+    let candidate = base;
+    let counter = 1;
+    while (safeExists(path.join(this.store.runDir(candidate)))) {
+      counter += 1;
+      candidate = `${base}-${counter}`;
+    }
+    return candidate;
+  }
+
+  report(runId) {
+    const loaded = this.store.load(runId);
+    const markdown = renderReport(loaded.scorecard, loaded.run);
+    const file = this.store.saveReport(runId, markdown);
+    return { ...loaded, markdown, file };
+  }
+
+  latest() {
+    return this.store.latest();
+  }
+
+  runs() {
+    return this.store.index();
+  }
+
+  leaderboard() {
+    return this.store.leaderboard();
+  }
+
+  /** Compact, model-facing summary of a scan. */
+  summarize(result) {
+    const { scorecard } = result;
+    const dimensions = {};
+    for (const [id, dimension] of Object.entries(scorecard.dimensions)) {
+      dimensions[id] = { score: dimension.score, grade: dimension.grade, weight: dimension.weight };
+    }
+    return {
+      ok: true,
+      runId: scorecard.runId,
+      harness: scorecard.harness.name,
+      model: scorecard.harness.model ?? null,
+      adapter: scorecard.source.adapter,
+      task: scorecard.task ? `${scorecard.task.suite}/${scorecard.task.id}` : null,
+      composite: scorecard.composite.score,
+      grade: scorecard.composite.grade,
+      dimensions,
+      totals: scorecard.totals,
+      topTools: scorecard.dimensions.calls?.evidence?.topTools ?? [],
+      skills: scorecard.dimensions.calls?.evidence?.skills ?? [],
+      plugins: scorecard.dimensions.calls?.evidence?.plugins ?? [],
+      flags: scorecard.flags.map((flag) => `${flag.dimension}: ${flag.message}`),
+      reportPath: scorecard.reportPath ?? null,
+      saved: result.saved?.dir ?? null,
+    };
+  }
+
+  /** Compact, model-facing summary of a project audit. */
+  summarizeProject(result) {
+    const { scorecard } = result;
+    return {
+      ok: true,
+      mode: 'project',
+      runId: scorecard.runId,
+      project: scorecard.subject.name,
+      path: scorecard.subject.path,
+      files: scorecard.subject.files,
+      codeFiles: scorecard.subject.codeFiles,
+      composite: scorecard.composite.score,
+      grade: scorecard.composite.grade,
+      evidence: scorecard.dimensions.evidence.score,
+      effectiveness: scorecard.dimensions.effectiveness.score,
+      counts: {
+        rules: scorecard.totals.rules,
+        skills: scorecard.totals.skills,
+        agents: scorecard.totals.agents,
+        hooks: scorecard.totals.hooks,
+        workflows: scorecard.totals.workflows,
+        contextDocs: scorecard.totals.contextDocs,
+      },
+      groups: scorecard.dimensions.effectiveness.evidence.groups,
+      flags: scorecard.flags.map((flag) => `${flag.dimension}: ${flag.message}`),
+      reportPath: scorecard.reportPath ?? null,
+      saved: result.saved?.dir ?? null,
+    };
+  }
+
+  /** Register the read-only JSON routes and the API-base index injection. */
+  serve(webServer) {
+    const base = this.config.routePath;
+    const disposers = [];
+    const json = (body) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      });
+
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/latest`,
+        resource: async () => {
+          const scorecard = this.latest();
+          return json(scorecard ? { empty: false, scorecard } : { empty: true });
+        },
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/live`,
+        resource: async () => json({ enabled: Boolean(this.live), sessions: this.liveSessions() }),
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/runs`,
+        resource: async () => json({ runs: this.runs().slice(0, 50) }),
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/leaderboard`,
+        resource: async () => json({ leaderboard: this.leaderboard() }),
+      }),
+    );
+    if (typeof webServer.tapIndex === 'function') {
+      disposers.push(
+        webServer.tapIndex((html) =>
+          html.includes('__HARNESS_BENCH_API__')
+            ? html
+            : html.replace('</head>', `<script>window.__HARNESS_BENCH_API__=${JSON.stringify(base)}</script></head>`),
+        ),
+      );
+    }
+    return () => {
+      for (const dispose of disposers) {
+        try {
+          dispose();
+        } catch {
+          /* already disposed */
+        }
+      }
+    };
+  }
+}
+
+function safeExists(target) {
+  try {
+    return fs.existsSync(target);
+  } catch {
+    return false;
+  }
+}

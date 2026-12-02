@@ -1,0 +1,985 @@
+/**
+ * Web half of the Harness Bench bundle: a compact score pill in the composer
+ * dock that expands into the latest scorecard.
+ *
+ * The panel is read-only: scans are started by the agent tools, so the page
+ * never needs a write endpoint. Data comes from the Host's JSON resource route.
+ */
+window.__ModuleLoader__.load({
+  id: '@local/harness-bench',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+    const { useCallback, useEffect, useState } = React;
+
+    const STRINGS = {
+      en: {
+        open: 'Harness Bench',
+        title: 'Harness Bench scorecard',
+        refresh: 'Refresh',
+        close: 'Close',
+        loading: 'Loading…',
+        empty: 'No saved run yet. Ask the agent to run harness_bench_scan on a session log.',
+        error: 'The scorecard route is unavailable in this window.',
+        hint: 'Run harness_bench_scan, then reopen this panel.',
+        composite: 'Composite',
+        tokens: 'Tokens',
+        input: 'Input',
+        cache: 'Cache',
+        output: 'Output',
+        total: 'Total',
+        cost: 'Cost (est.)',
+        calls: 'Calls',
+        tools: 'Tool calls',
+        skills: 'Skills',
+        plugins: 'Plugins',
+        errors: 'Errors',
+        topTools: 'Top tools',
+        flags: 'Flags',
+        report: 'Report',
+        run: 'Run',
+        tokensDimension: 'Token',
+        logging: 'Logging',
+        callsDimension: 'Calls',
+        visualization: 'Visualization',
+        reproducibility: 'Reproducibility',
+        task: 'Task',
+        evidence: 'Evidence',
+        effectiveness: 'Effectiveness',
+        rules: 'Rules',
+        agents: 'Agents',
+        hooks: 'Hooks',
+        workflows: 'Workflows',
+        contextDocs: 'Context docs',
+        consistency: 'Consistency',
+        errorPrevention: 'Error prevention',
+        repeatability: 'Repeatability',
+        automation: 'Automation',
+        evolution: 'Evolution',
+        liveTitle: 'Live · this session',
+        liveSource: 'Scorecard of this session at its last turn end',
+        savedSource: 'Latest saved run',
+        partial: 'partial capture',
+        liveWaiting: 'Live figures update as the session runs; the full scorecard appears after the first turn ends.',
+        cacheHit: 'Cache hit',
+        context: 'Context',
+        turnsSteps: 'Turns / steps',
+        pending: 'Running tools',
+        alerts: 'Alerts',
+        noAlerts: 'No threshold alerts.',
+        core: 'Core',
+        skill: 'Skill',
+        mcp: 'MCP',
+        plugin: 'Plugin',
+        subagent: 'Subagent',
+        openCharts: "Charts",
+        chartsTitle: "Harness Bench charts",
+        chartsGuide: "Tokens, context, tool calls and alerts per step",
+        chartTokens: "Tokens per step",
+        chartContext: "Context used per step",
+        chartCategories: "Tool calls by type",
+        chartAlerts: "Alerts along the run",
+        chartsEmpty: "Charts appear after the first model step with token usage.",
+        hoverHint: "Hover a step to read its numbers.",
+        step: "Step",
+        turn: "turn",
+        cacheWrite: "Cache write",
+        window: "window",
+        noWindow: "window unknown (relative to peak)",
+        contextUsed: "Context used",
+        thresholds: "Alert thresholds 80% / 95%",
+        compaction: "Compaction",
+        failed: "failed",
+        warning: "warning",
+        errorLabel: "error",
+        droppedPoints: "Older steps not charted",
+        other: "Other",
+        bench: "Bench",
+      },
+      vi: {
+        open: 'Bench harness',
+        title: 'Bảng điểm harness',
+        refresh: 'Làm mới',
+        close: 'Đóng',
+        loading: 'Đang tải…',
+        empty: 'Chưa có kết quả. Nhờ agent chạy harness_bench_scan trên một session log.',
+        error: 'Không đọc được dữ liệu trong cửa sổ này.',
+        hint: 'Chạy harness_bench_scan rồi mở lại bảng này.',
+        composite: 'Điểm tổng',
+        tokens: 'Token',
+        input: 'Đầu vào',
+        cache: 'Cache',
+        output: 'Đầu ra',
+        total: 'Tổng',
+        cost: 'Chi phí (ước tính)',
+        calls: 'Lượt gọi',
+        tools: 'Tool đã gọi',
+        skills: 'Skill',
+        plugins: 'Plugin',
+        errors: 'Lỗi',
+        topTools: 'Tool dùng nhiều',
+        flags: 'Cảnh báo',
+        report: 'Báo cáo',
+        run: 'Lần chạy',
+        tokensDimension: 'Token',
+        logging: 'Ghi log',
+        callsDimension: 'Lượt gọi',
+        visualization: 'Trực quan',
+        reproducibility: 'Tái lập',
+        task: 'Nhiệm vụ',
+        evidence: 'Bằng chứng harness',
+        effectiveness: 'Hiệu quả harness',
+        rules: 'Rules',
+        agents: 'Agent',
+        hooks: 'Hook',
+        workflows: 'Workflow',
+        contextDocs: 'Tài liệu context',
+        consistency: 'Nhất quán',
+        errorPrevention: 'Chống lỗi',
+        repeatability: 'Lặp lại',
+        automation: 'Tự động',
+        evolution: 'Tiến hóa (git)',
+        liveTitle: 'Trực tiếp · phiên này',
+        liveSource: 'Bảng điểm của phiên này tại lượt kết thúc gần nhất',
+        savedSource: 'Lần chạy đã lưu gần nhất',
+        partial: 'ghi nhận một phần',
+        liveWaiting: 'Số liệu trực tiếp cập nhật khi phiên đang chạy; bảng điểm đầy đủ hiện sau khi lượt đầu tiên kết thúc.',
+        cacheHit: 'Tỉ lệ cache',
+        context: 'Context',
+        turnsSteps: 'Lượt / bước',
+        pending: 'Tool đang chạy',
+        alerts: 'Cảnh báo',
+        noAlerts: 'Chưa có cảnh báo ngưỡng.',
+        core: 'Core',
+        skill: 'Skill',
+        mcp: 'MCP',
+        plugin: 'Plugin',
+        subagent: 'Subagent',
+        openCharts: "Biểu đồ",
+        chartsTitle: "Biểu đồ Harness Bench",
+        chartsGuide: "Token, context, lượt gọi tool và cảnh báo theo từng bước",
+        chartTokens: "Token mỗi bước",
+        chartContext: "Context đã dùng mỗi bước",
+        chartCategories: "Lượt gọi tool theo loại",
+        chartAlerts: "Cảnh báo trong lần chạy",
+        chartsEmpty: "Biểu đồ hiện sau bước model đầu tiên có số liệu token.",
+        hoverHint: "Rê chuột lên một bước để xem số liệu.",
+        step: "Bước",
+        turn: "lượt",
+        cacheWrite: "Ghi cache",
+        window: "cửa sổ",
+        noWindow: "không rõ cửa sổ (so với đỉnh)",
+        contextUsed: "Context đã dùng",
+        thresholds: "Ngưỡng cảnh báo 80% / 95%",
+        compaction: "Nén context",
+        failed: "lỗi",
+        warning: "cảnh báo",
+        errorLabel: "lỗi",
+        droppedPoints: "Số bước cũ không vẽ",
+        other: "Khác",
+        bench: "Bench",
+      },
+    };
+
+    const STYLES = `
+.hb-root{display:flex;flex-direction:column;gap:6px;width:100%;font-size:13px}
+.hb-pill{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.hb-pill:hover{background:var(--dsw-alias-bg-layer-2)}
+.hb-pill:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.hb-glyph{width:14px;height:14px;flex:none}
+.hb-badge{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.hb-panel{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:12px;max-height:58vh;overflow:auto}
+.hb-head{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
+.hb-head-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.hb-title{font-weight:600;color:var(--dsw-alias-label-primary)}
+.hb-sub{color:var(--dsw-alias-label-secondary);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-actions{display:flex;gap:4px;flex:none}
+.hb-icon{border:1px solid transparent;background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;padding:2px 6px;font:inherit;font-size:12px;cursor:pointer}
+.hb-icon:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.hb-hero{display:flex;align-items:baseline;gap:10px}
+.hb-score{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary);line-height:1}
+.hb-grade{font-size:13px;color:var(--dsw-alias-label-secondary)}
+.hb-dims{display:flex;flex-direction:column;gap:6px}
+.hb-dim{display:grid;grid-template-columns:120px 1fr 44px;align-items:center;gap:8px}
+.hb-dim-label{color:var(--dsw-alias-label-secondary);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-track{display:block;height:6px;border-radius:3px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}
+.hb-fill{display:block;height:6px;border-radius:3px;max-width:100%}
+.hb-dim-score{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-primary)}
+.hb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px}
+.hb-cell{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:2px;background:var(--dsw-alias-bg-base)}
+.hb-cell-label{font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-cell-value{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-primary)}
+.hb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hb-chip{border:1px solid var(--dsw-alias-border-l1);border-radius:999px;padding:2px 8px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-note{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5}
+.hb-flags{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+.hb-flag{color:var(--dsw-alias-state-warn-primary);font-size:12px}
+.hb-link{color:var(--dsw-alias-brand-primary);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-loading{color:var(--dsw-alias-label-secondary);font-size:12px}
+.hb-err{color:var(--dsw-alias-state-error-primary);font-size:12px}
+.hb-live{display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:10px}
+.hb-live-head{display:flex;align-items:center;gap:8px;min-width:0}
+.hb-dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.hb-tab{padding:12px 14px;gap:12px;height:100%;overflow:auto;box-sizing:border-box}
+.hb-open-charts{align-self:flex-start;border-color:var(--dsw-alias-border-l1)}
+.hb-viz{--hb-s1:#257de0;--hb-s2:#f47230;--hb-s3:#00b894;--hb-s4:#f2a600;--hb-s5:#ee7fac;--hb-grid:#e7e7e7;--hb-axis:#c2c2c2;--hb-warn:#fbb315;--hb-crit:#dc3c3d;display:flex;flex-direction:column;gap:14px}
+body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888;--hb-s4:#d28e05;--hb-s5:#e24d8b;--hb-grid:#303030;--hb-axis:#474747}
+.hb-fig{margin:0;display:flex;flex-direction:column;gap:6px}
+.hb-fig-title{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.hb-fig-max{font-weight:400;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.hb-readout{font-size:11px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;min-height:16px;position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);padding:2px 0;z-index:1}
+.hb-muted{color:var(--dsw-alias-label-secondary)}
+.hb-cols{display:flex;align-items:flex-end;gap:2px;height:96px;border-bottom:1px solid var(--hb-axis)}
+.hb-col{flex:1 1 0;max-width:24px;height:100%;display:flex;align-items:flex-end;cursor:default;outline:none;border-radius:4px 4px 0 0}
+.hb-col.is-hover,.hb-col:focus-visible{background:var(--hb-grid)}
+.hb-stack{width:100%;display:flex;flex-direction:column-reverse;gap:1px;border-radius:4px 4px 0 0;overflow:hidden;min-height:1px}
+.hb-seg{display:block;flex-basis:0;min-height:1px}
+.hb-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-key{display:inline-flex;align-items:center;gap:5px}
+.hb-key i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.hb-key i.is-dash{height:0;border-top:2px dashed var(--hb-warn);border-radius:0}
+.hb-key i.is-compaction{width:2px;height:10px;background:var(--dsw-alias-label-secondary);border-radius:0}
+.hb-area{position:relative;height:96px;border-bottom:1px solid var(--hb-axis)}
+.hb-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hb-line{fill:none;stroke:var(--hb-s1);stroke-width:2;stroke-linejoin:round}
+.hb-limit{stroke:var(--hb-warn);stroke-width:1;stroke-dasharray:4 3}
+.hb-limit.is-crit{stroke:var(--hb-crit)}
+.hb-compaction{stroke:var(--dsw-alias-label-secondary);stroke-width:1}
+.hb-cross{stroke:var(--hb-axis);stroke-width:1}
+.hb-dotmark{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--hb-s1);box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1);pointer-events:none}
+.hb-limit-label{position:absolute;right:0;transform:translateY(-110%);font-size:10px;color:var(--dsw-alias-label-secondary)}
+.hb-hits{position:absolute;inset:0;display:flex}
+.hb-hits span{flex:1 1 0}
+.hb-share{display:flex;gap:2px;height:8px}
+.hb-share-seg{display:block;flex-basis:0;border-radius:4px;min-width:4px}
+.hb-table{width:100%;border-collapse:collapse;font-size:12px;color:var(--dsw-alias-label-primary)}
+.hb-table td{padding:2px 0;border-bottom:1px solid var(--hb-grid)}
+.hb-num{text-align:right;font-variant-numeric:tabular-nums;padding-left:8px}
+.hb-swatch{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:6px}
+.hb-fail{color:var(--hb-crit)}
+.hb-warnmark{color:var(--hb-warn)}
+.hb-axis{position:relative;height:18px;border-bottom:1px solid var(--hb-axis);margin:0 6px}
+.hb-pin{position:absolute;bottom:2px;transform:translateX(-50%);font-size:11px;line-height:1;cursor:default}
+.hb-pin.is-warn{color:var(--hb-warn)}
+.hb-pin.is-crit{color:var(--hb-crit)}
+.hb-alert{font-size:12px;color:var(--dsw-alias-label-primary)}
+`;
+
+    function isVietnamese() {
+      try {
+        return String(navigator.language || '').toLowerCase().startsWith('vi');
+      } catch {
+        return false;
+      }
+    }
+
+    function makeTranslator(ctx) {
+      const dictionary = () => (isVietnamese() ? STRINGS.vi : STRINGS.en);
+      try {
+        if (ctx.locale && typeof ctx.locale.register === 'function' && typeof ctx.locale.bind === 'function') {
+          const disposeEn = ctx.locale.register('harness-bench', 'en', STRINGS.en);
+          const disposeVi = ctx.locale.register('harness-bench', 'vi', STRINGS.vi);
+          if (typeof ctx.effect === 'function') {
+            ctx.effect(() => () => {
+              for (const dispose of [disposeEn, disposeVi]) {
+                try {
+                  dispose?.();
+                } catch {
+                  /* already removed */
+                }
+              }
+            });
+          }
+          const translate = ctx.locale.bind('harness-bench');
+          return (key) => {
+            try {
+              const value = translate(key);
+              if (typeof value === 'string' && value && value !== key) return value;
+            } catch {
+              /* fall through */
+            }
+            return dictionary()[key] ?? key;
+          };
+        }
+      } catch {
+        /* locale service unavailable */
+      }
+      return (key) => dictionary()[key] ?? key;
+    }
+
+    function scoreColor(score) {
+      if (!Number.isFinite(score)) return 'var(--dsw-alias-state-idle-primary)';
+      if (score >= 80) return 'var(--dsw-alias-state-success-primary)';
+      if (score >= 60) return 'var(--dsw-alias-state-warn-primary)';
+      return 'var(--dsw-alias-state-error-primary)';
+    }
+
+    function formatNumber(value) {
+      if (!Number.isFinite(value)) return '—';
+      return Math.round(value).toLocaleString();
+    }
+
+    const DIMENSION_LABEL_KEY = {
+      task: 'task',
+      tokens: 'tokensDimension',
+      logging: 'logging',
+      calls: 'callsDimension',
+      visualization: 'visualization',
+      reproducibility: 'reproducibility',
+      evidence: 'evidence',
+      effectiveness: 'effectiveness',
+    };
+
+    const CATEGORY_KEYS = ['core', 'skill', 'mcp', 'plugin', 'subagent'];
+
+    function percent(value) {
+      return Number.isFinite(value) ? `${Math.round(value * 100)}%` : '—';
+    }
+
+    function statusColor(status) {
+      if (status === 'error') return 'var(--dsw-alias-state-error-primary)';
+      if (status === 'warn') return 'var(--dsw-alias-state-warn-primary)';
+      return 'var(--dsw-alias-state-success-primary)';
+    }
+
+    /** Live runtime figures from the harnessBench projection. */
+    function LiveSection(props) {
+      const { live, t, hideAlerts } = props;
+      const usage = live.usage || {};
+      const cells = [
+        ['total', formatNumber(usage.total)],
+        ['cacheHit', percent(live.cacheHitRate)],
+        ['context', live.contextWindow ? `${percent(live.contextPressure)} · ${formatNumber(live.contextTokens)}` : formatNumber(live.contextTokens)],
+        ['tools', formatNumber(live.calls)],
+        ['errors', formatNumber(live.errors)],
+        ['turnsSteps', `${formatNumber(live.turns)} / ${formatNumber(Math.max(live.steps || 0, Array.isArray(live.series) && live.series.length ? live.series[live.series.length - 1].n : 0))}`],
+      ].map(([key, value]) =>
+        h('div', { className: 'hb-cell', key }, h('span', { className: 'hb-cell-label' }, t(key)), h('span', { className: 'hb-cell-value' }, value)),
+      );
+      const categories = CATEGORY_KEYS.filter((key) => (live.byCategory || {})[key] > 0).map((key) =>
+        h('span', { className: 'hb-chip', key }, `${t(key)}: ${formatNumber(live.byCategory[key])}`),
+      );
+      const skills = Object.entries(live.skills || {}).map(([name, count]) => h('span', { className: 'hb-chip', key: `s-${name}` }, `${name} ×${count}`));
+      const alerts = Array.isArray(live.alerts) ? live.alerts.slice().reverse() : [];
+      return h(
+        'div',
+        { className: 'hb-live' },
+        h(
+          'div',
+          { className: 'hb-live-head' },
+          h('span', { className: 'hb-dot', style: { background: statusColor(live.status) }, 'aria-hidden': true }),
+          h('span', { className: 'hb-title' }, t('liveTitle')),
+          h('span', { className: 'hb-sub' }, [live.model, live.pendingCalls > 0 ? `${t('pending')}: ${live.pendingCalls}` : null].filter(Boolean).join(' · ')),
+        ),
+        h('div', { className: 'hb-grid' }, cells),
+        categories.length > 0 || skills.length > 0 ? h('div', { className: 'hb-row' }, categories, skills) : null,
+        hideAlerts
+          ? null
+          : alerts.length > 0
+          ? h(
+              'ul',
+              { className: 'hb-flags', 'aria-label': t('alerts') },
+              alerts.map((alert, index) =>
+                h('li', { className: 'hb-flag', key: `${alert.code}-${alert.seq}-${index}`, style: { color: statusColor(alert.severity) } }, alert.message),
+              ),
+            )
+          : h('p', { className: 'hb-note' }, t('noAlerts')),
+      );
+    }
+
+    // ---- Charts --------------------------------------------------------
+    // Palette: validated categorical slots 1-5 (light + dark steps), status
+    // colors reserved for alerts and errors. Text stays in DSH text tokens.
+    const TOKEN_SERIES = [
+      { key: 'cacheRead', label: 'cache', color: 'var(--hb-s1)' },
+      { key: 'fresh', label: 'input', color: 'var(--hb-s2)' },
+      { key: 'cacheWrite', label: 'cacheWrite', color: 'var(--hb-s3)' },
+      { key: 'output', label: 'output', color: 'var(--hb-s4)' },
+    ];
+    const CATEGORY_COLORS = { core: 'var(--hb-s1)', skill: 'var(--hb-s2)', mcp: 'var(--hb-s3)', plugin: 'var(--hb-s4)', subagent: 'var(--hb-s5)' };
+
+    function compactNumber(value) {
+      if (!Number.isFinite(value)) return '—';
+      if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
+      if (value >= 1e4) return `${Math.round(value / 1e3)}k`;
+      if (value >= 1e3) return `${(value / 1e3).toFixed(1)}k`;
+      return String(Math.round(value));
+    }
+
+    function pointParts(point) {
+      return { cacheRead: point.cacheRead, fresh: point.input, cacheWrite: point.cacheWrite, output: point.output };
+    }
+
+    /** Readout for the hovered step, shared by the token and context charts. */
+    function Readout(props) {
+      const { point, contextWindow, t } = props;
+      if (!point) return h('div', { className: 'hb-readout hb-muted' }, t('hoverHint'));
+      const parts = [
+        `${t('step')} ${point.n} (${t('turn')} ${point.turn})`,
+        `${t('input')} ${formatNumber(point.input)}`,
+        `${t('cache')} ${formatNumber(point.cacheRead)}`,
+        `${t('output')} ${formatNumber(point.output)}`,
+        `${t('context')} ${contextWindow ? percent(point.context / contextWindow) : formatNumber(point.context)}`,
+        `${t('tools')} ${point.calls}${point.errors ? ` · ${t('errors')} ${point.errors}` : ''}`,
+      ];
+      if (point.compaction) parts.push(t('compaction'));
+      return h('div', { className: 'hb-readout', 'aria-live': 'polite' }, parts.join(' · '));
+    }
+
+    /** 1. Stacked columns: tokens per model step. */
+    function TokenChart(props) {
+      const { series, hover, setHover, t } = props;
+      const max = Math.max(1, ...series.map((point) => point.input + point.cacheRead + point.cacheWrite + point.output));
+      return h(
+        'figure',
+        { className: 'hb-fig' },
+        h('figcaption', { className: 'hb-fig-title' }, t('chartTokens'), h('span', { className: 'hb-fig-max' }, `max ${compactNumber(max)}`)),
+        h(
+          'div',
+          { className: 'hb-cols', role: 'img', 'aria-label': t('chartTokens'), onMouseLeave: () => setHover(null) },
+          series.map((point, index) => {
+            const parts = pointParts(point);
+            const total = point.input + point.cacheRead + point.cacheWrite + point.output;
+            return h(
+              'div',
+              {
+                key: point.n,
+                className: `hb-col${hover === index ? ' is-hover' : ''}`,
+                onMouseEnter: () => setHover(index),
+                onFocus: () => setHover(index),
+                tabIndex: 0,
+                'aria-label': `${t('step')} ${point.n}: ${formatNumber(total)}`,
+              },
+              h(
+                'div',
+                { className: 'hb-stack', style: { height: `${Math.max(1, (total / max) * 100)}%` } },
+                TOKEN_SERIES.filter((serie) => parts[serie.key] > 0).map((serie) =>
+                  h('span', { key: serie.key, className: 'hb-seg', style: { flexGrow: parts[serie.key], background: serie.color } }),
+                ),
+              ),
+            );
+          }),
+        ),
+        h(
+          'div',
+          { className: 'hb-legend' },
+          TOKEN_SERIES.map((serie) => h('span', { key: serie.key, className: 'hb-key' }, h('i', { style: { background: serie.color } }), t(serie.label))),
+        ),
+      );
+    }
+
+    /** 2. Context footprint per step against the window, with thresholds and compactions. */
+    function ContextChart(props) {
+      const { series, contextWindow, hover, setHover, t } = props;
+      const W = 1000;
+      const H = 100;
+      const scale = contextWindow || Math.max(1, ...series.map((point) => point.context));
+      const x = (index) => (series.length === 1 ? W / 2 : (index / (series.length - 1)) * W);
+      const y = (value) => H - Math.min(1, value / scale) * H;
+      const points = series.map((point, index) => `${x(index).toFixed(1)},${y(point.context).toFixed(1)}`).join(' ');
+      const marks = contextWindow ? [0.8, 0.95] : [];
+      const hovered = hover !== null && series[hover] ? hover : null;
+      return h(
+        'figure',
+        { className: 'hb-fig' },
+        h(
+          'figcaption',
+          { className: 'hb-fig-title' },
+          t('chartContext'),
+          h('span', { className: 'hb-fig-max' }, contextWindow ? `${t('window')} ${compactNumber(contextWindow)}` : t('noWindow')),
+        ),
+        h(
+          'div',
+          { className: 'hb-area', onMouseLeave: () => setHover(null) },
+          h(
+            'svg',
+            { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'none', className: 'hb-svg', role: 'img', 'aria-label': t('chartContext') },
+            marks.map((mark) =>
+              h('line', { key: mark, x1: 0, x2: W, y1: y(mark * scale), y2: y(mark * scale), className: mark >= 0.95 ? 'hb-limit is-crit' : 'hb-limit', vectorEffect: 'non-scaling-stroke' }),
+            ),
+            series.map((point, index) =>
+              point.compaction ? h('line', { key: `c${point.n}`, x1: x(index), x2: x(index), y1: 0, y2: H, className: 'hb-compaction', vectorEffect: 'non-scaling-stroke' }) : null,
+            ),
+            hovered !== null ? h('line', { x1: x(hovered), x2: x(hovered), y1: 0, y2: H, className: 'hb-cross', vectorEffect: 'non-scaling-stroke' }) : null,
+            h('polyline', { points, className: 'hb-line', vectorEffect: 'non-scaling-stroke' }),
+          ),
+          hovered !== null
+            ? h('span', { className: 'hb-dotmark', style: { left: `${(x(hovered) / W) * 100}%`, top: `${y(series[hovered].context)}%` } })
+            : null,
+          marks.map((mark) => h('span', { key: mark, className: 'hb-limit-label', style: { top: `${y(mark * scale)}%` } }, `${Math.round(mark * 100)}%`)),
+          // Hit strips wider than the line, one per step.
+          h(
+            'div',
+            { className: 'hb-hits' },
+            series.map((point, index) => h('span', { key: point.n, onMouseEnter: () => setHover(index) })),
+          ),
+        ),
+        h(
+          'div',
+          { className: 'hb-legend' },
+          h('span', { className: 'hb-key' }, h('i', { style: { background: 'var(--hb-s1)' } }), t('contextUsed')),
+          contextWindow ? h('span', { className: 'hb-key' }, h('i', { className: 'is-dash' }), t('thresholds')) : null,
+          series.some((point) => point.compaction) ? h('span', { className: 'hb-key' }, h('i', { className: 'is-compaction' }), t('compaction')) : null,
+        ),
+      );
+    }
+
+    /** 3. Tool calls by category, with their failures. */
+    function CategoryChart(props) {
+      const { byCategory, errorsByCategory, t } = props;
+      const rows = Object.keys(CATEGORY_COLORS)
+        .concat(['other', 'bench'])
+        .filter((key) => (byCategory[key] || 0) > 0)
+        .map((key) => ({ key, count: byCategory[key], errors: (errorsByCategory || {})[key] || 0 }));
+      const total = rows.reduce((sum, row) => sum + row.count, 0);
+      if (total === 0) return null;
+      return h(
+        'figure',
+        { className: 'hb-fig' },
+        h('figcaption', { className: 'hb-fig-title' }, t('chartCategories'), h('span', { className: 'hb-fig-max' }, `${formatNumber(total)} ${t('tools').toLowerCase()}`)),
+        h(
+          'div',
+          { className: 'hb-share', role: 'img', 'aria-label': rows.map((row) => `${t(row.key)} ${row.count}`).join(', ') },
+          rows.map((row) =>
+            h('span', {
+              key: row.key,
+              className: 'hb-share-seg',
+              title: `${t(row.key)}: ${row.count}${row.errors ? ` (${row.errors} ${t('failed')})` : ''}`,
+              style: { flexGrow: row.count, background: CATEGORY_COLORS[row.key] || 'var(--hb-axis)' },
+            }),
+          ),
+        ),
+        h(
+          'table',
+          { className: 'hb-table' },
+          h(
+            'tbody',
+            null,
+            rows.map((row) =>
+              h(
+                'tr',
+                { key: row.key },
+                h('td', null, h('i', { className: 'hb-swatch', style: { background: CATEGORY_COLORS[row.key] || 'var(--hb-axis)' } }), t(row.key)),
+                h('td', { className: 'hb-num' }, formatNumber(row.count)),
+                h('td', { className: 'hb-num' }, `${Math.round((row.count / total) * 100)}%`),
+                h('td', { className: 'hb-num' }, row.errors ? h('span', { className: 'hb-fail' }, `✕ ${row.errors} ${t('failed')}`) : h('span', { className: 'hb-muted' }, '—')),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    /** 4. Alerts placed on the step axis. */
+    function AlertTimeline(props) {
+      const { alerts, steps, t } = props;
+      if (!alerts || alerts.length === 0) return h('p', { className: 'hb-note' }, t('noAlerts'));
+      const span = Math.max(1, steps - 1);
+      return h(
+        'figure',
+        { className: 'hb-fig' },
+        h('figcaption', { className: 'hb-fig-title' }, t('chartAlerts'), h('span', { className: 'hb-fig-max' }, `${alerts.length}`)),
+        h(
+          'div',
+          { className: 'hb-axis' },
+          alerts.map((alert, index) =>
+            h(
+              'span',
+              {
+                key: `${alert.code}-${alert.seq}-${index}`,
+                className: `hb-pin ${alert.severity === 'error' ? 'is-crit' : 'is-warn'}`,
+                style: { left: `${steps > 1 ? ((Math.max(1, alert.point || 1) - 1) / span) * 100 : 50}%` },
+                title: `${t('step')} ${alert.point || '—'} · ${alert.message}`,
+              },
+              alert.severity === 'error' ? '●' : '▲',
+            ),
+          ),
+        ),
+        h(
+          'ul',
+          { className: 'hb-flags' },
+          alerts
+            .slice()
+            .reverse()
+            .map((alert, index) =>
+              h(
+                'li',
+                { className: 'hb-alert', key: `${alert.code}-${alert.seq}-${index}` },
+                h('span', { className: alert.severity === 'error' ? 'hb-fail' : 'hb-warnmark' }, alert.severity === 'error' ? `● ${t('errorLabel')}` : `▲ ${t('warning')}`),
+                h('span', { className: 'hb-muted' }, ` ${t('step')} ${alert.point || '—'} · `),
+                alert.message,
+              ),
+            ),
+        ),
+      );
+    }
+
+    /** All four charts over one timeline (live view or a saved scorecard's timeline). */
+    function Charts(props) {
+      const { timeline, t } = props;
+      const [hover, setHover] = useState(null);
+      const series = (timeline && Array.isArray(timeline.series) && timeline.series) || [];
+      if (series.length === 0) return h('p', { className: 'hb-note' }, t('chartsEmpty'));
+      const index = hover !== null && hover < series.length ? hover : null;
+      return h(
+        'div',
+        { className: 'hb-viz' },
+        h(Readout, { point: index !== null ? series[index] : null, contextWindow: timeline.contextWindow, t }),
+        h(TokenChart, { series, hover: index, setHover, t }),
+        h(ContextChart, { series, contextWindow: timeline.contextWindow, hover: index, setHover, t }),
+        h(CategoryChart, { byCategory: timeline.byCategory || {}, errorsByCategory: timeline.errorsByCategory || {}, t }),
+        h(AlertTimeline, { alerts: timeline.alerts || [], steps: series.length ? series[series.length - 1].n : 0, t }),
+        timeline.droppedPoints > 0 ? h('p', { className: 'hb-note' }, `${t('droppedPoints')}: ${timeline.droppedPoints}`) : null,
+      );
+    }
+
+    function Panel(props) {
+      const t = props.t;
+      const [open, setOpen] = useState(false);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [savedCard, setSavedCard] = useState(null);
+      const [liveCard, setLiveCard] = useState(null);
+      const base = (typeof window !== 'undefined' && window.__HARNESS_BENCH_API__) || '/harness-bench/api';
+
+      // Live figures ride the `harnessBench` projection: the session-scope slot
+      // kit supplies useProjection, so values update with every committed event.
+      const live = typeof props.useProjection === 'function' ? props.useProjection('harnessBench') : undefined;
+      const sessionId = props.sessionId == null ? null : String(props.sessionId);
+      const liveTurns = live && Number.isFinite(live.turns) ? live.turns : -1;
+
+      const loadSaved = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        try {
+          const response = await fetch(`${base}/latest`, { headers: { accept: 'application/json' } });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          setSavedCard(payload && payload.empty === false ? payload.scorecard : null);
+        } catch (cause) {
+          setError(t('error'));
+          setSavedCard(null);
+        } finally {
+          setLoading(false);
+        }
+      }, [base, t]);
+
+      // The Host rescores a live session at each turn end; fetch it when the
+      // projected turn count moves (and on open), not on a timer.
+      const loadLive = useCallback(async () => {
+        if (!sessionId) return;
+        try {
+          const response = await fetch(`${base}/live`, { headers: { accept: 'application/json' } });
+          if (!response.ok) return;
+          const payload = await response.json();
+          const row = (payload.sessions || []).find((entry) => entry.sessionId === sessionId);
+          setLiveCard(row && row.scorecard ? Object.assign({}, row.scorecard, { partial: row.partial }) : null);
+        } catch {
+          /* live route unavailable: keep the saved view */
+        }
+      }, [base, sessionId]);
+
+      const load = useCallback(() => {
+        loadSaved();
+        loadLive();
+      }, [loadSaved, loadLive]);
+
+      useEffect(() => {
+        loadSaved();
+      }, [loadSaved]);
+
+      useEffect(() => {
+        if (liveTurns < 1) return undefined;
+        // Rescoring is deferred one tick on the Host after turn/end.
+        const timer = setTimeout(loadLive, 400);
+        return () => clearTimeout(timer);
+      }, [liveTurns, loadLive]);
+
+      const scorecard = liveCard || savedCard;
+
+      useEffect(() => {
+        if (!open) return undefined;
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+      }, [open]);
+
+      const toggle = useCallback(() => setOpen((value) => !value), []);
+      const headline = scorecard ? `${scorecard.composite.score} (${scorecard.composite.grade})` : '';
+
+      const body = [];
+      if (live) body.push(h(LiveSection, { key: 'live', live, t }));
+      const chartTimeline = live && Array.isArray(live.series) && live.series.length > 0 ? live : savedCard && savedCard.timeline;
+      if (props.openCharts && props.openCharts.available()) {
+        body.push(h('button', { type: 'button', className: 'hb-icon hb-open-charts', key: 'charts', onClick: () => props.openCharts.open() }, '▤ ' + t('openCharts')));
+      } else if (chartTimeline) {
+        body.push(h(Charts, { key: 'charts', timeline: chartTimeline, t }));
+      }
+      if (scorecard) {
+        body.push(
+          h('div', { className: 'hb-sub', key: 'source' }, liveCard ? `${t('liveSource')}${liveCard.partial ? ` · ${t('partial')}` : ''}` : t('savedSource')),
+        );
+      }
+      if (loading && !scorecard) body.push(h('p', { className: 'hb-loading', key: 'loading' }, t('loading')));
+      else if (error && !scorecard && !live) {
+        body.push(h('p', { className: 'hb-err', key: 'error' }, error));
+        body.push(h('p', { className: 'hb-note', key: 'hint' }, t('hint')));
+      } else if (!scorecard) body.push(h('p', { className: 'hb-note', key: 'empty' }, t(live ? 'liveWaiting' : 'empty')));
+      else {
+        const totals = scorecard.totals || {};
+        const usage = totals.usage || {};
+        const callEvidence = (scorecard.dimensions && scorecard.dimensions.calls && scorecard.dimensions.calls.evidence) || {};
+
+        body.push(
+          h(
+            'div',
+            { className: 'hb-hero', key: 'hero' },
+            h('span', { className: 'hb-score', style: { color: scoreColor(scorecard.composite.score) } }, scorecard.composite.score),
+            h('span', { className: 'hb-grade' }, `/ 100 · ${scorecard.composite.grade} · ${t('composite')}`),
+          ),
+        );
+
+        const dimensions = h(
+          'div',
+          { className: 'hb-dims', key: 'dims' },
+          Object.entries(scorecard.dimensions || {}).map(([id, dimension]) => {
+            const score = Number.isFinite(dimension.score) ? dimension.score : 0;
+            return h(
+              'div',
+              { className: 'hb-dim', key: id },
+              h('span', { className: 'hb-dim-label', title: dimension.label }, t(DIMENSION_LABEL_KEY[id] || id)),
+              h(
+                'span',
+                { className: 'hb-track', role: 'img', 'aria-label': `${t(DIMENSION_LABEL_KEY[id] || id)} ${score}` },
+                h('span', { className: 'hb-fill', style: { width: `${Math.max(2, score)}%`, background: scoreColor(score) } }),
+              ),
+              h('span', { className: 'hb-dim-score' }, Number.isFinite(dimension.score) ? dimension.score : '—'),
+            );
+          }),
+        );
+
+        const cells = [
+          ['input', usage.input],
+          ['cache', usage.cacheRead],
+          ['output', usage.output],
+          ['total', usage.total],
+          ['cost', `$${Number.isFinite(totals.costUsd) ? totals.costUsd.toFixed(4) : '—'}`],
+        ].map(([key, value]) =>
+          h(
+            'div',
+            { className: 'hb-cell', key },
+            h('span', { className: 'hb-cell-label' }, t(key)),
+            h('span', { className: 'hb-cell-value' }, typeof value === 'number' ? formatNumber(value) : value),
+          ),
+        );
+
+        body.push(dimensions);
+        const isProject = scorecard.mode === 'project';
+        if (!isProject) {
+          body.push(h('div', { className: 'hb-grid', key: 'tokens' }, cells));
+          body.push(
+            h(
+              'div',
+              { className: 'hb-row', key: 'calls' },
+              h('span', { className: 'hb-chip' }, `${t('tools')}: ${formatNumber(totals.toolCalls)}`),
+              h('span', { className: 'hb-chip' }, `${t('skills')}: ${formatNumber(totals.skillLoads)}`),
+              h('span', { className: 'hb-chip' }, `${t('plugins')}: ${formatNumber(totals.pluginCalls)}`),
+              h('span', { className: 'hb-chip' }, `${t('errors')}: ${formatNumber(totals.errorCount)}`),
+            ),
+          );
+          if (Array.isArray(callEvidence.topTools) && callEvidence.topTools.length > 0) {
+            body.push(
+              h(
+                'div',
+                { className: 'hb-row', key: 'top' },
+                h('span', { className: 'hb-cell-label' }, `${t('topTools')}:`),
+                callEvidence.topTools.slice(0, 6).map((entry) => h('span', { className: 'hb-chip', key: entry.name }, `${entry.name} ×${entry.count}`)),
+              ),
+            );
+          }
+        } else {
+          const inventory = [
+            ['rules', totals.rules],
+            ['skills', totals.skills],
+            ['agents', totals.agents],
+            ['hooks', totals.hooks],
+            ['workflows', totals.workflows],
+            ['contextDocs', totals.contextDocs],
+          ].map(([key, value]) =>
+            h(
+              'div',
+              { className: 'hb-cell', key },
+              h('span', { className: 'hb-cell-label' }, t(key)),
+              h('span', { className: 'hb-cell-value' }, formatNumber(value)),
+            ),
+          );
+          body.push(h('div', { className: 'hb-grid', key: 'inventory' }, inventory));
+          const groups = (scorecard.dimensions && scorecard.dimensions.effectiveness && scorecard.dimensions.effectiveness.evidence && scorecard.dimensions.effectiveness.evidence.groups) || {};
+          body.push(
+            h(
+              'div',
+              { className: 'hb-row', key: 'groups' },
+              ['consistency', 'errorPrevention', 'repeatability', 'automation', 'evolution'].map((key) =>
+                h('span', { className: 'hb-chip', key }, `${t(key)}: ${groups[key] ?? '—'}`),
+              ),
+            ),
+          );
+        }
+
+        if (Array.isArray(scorecard.flags) && scorecard.flags.length > 0) {
+          body.push(
+            h(
+              'ul',
+              { className: 'hb-flags', key: 'flags' },
+              scorecard.flags.slice(0, 6).map((flag, index) => h('li', { className: 'hb-flag', key: `${flag.dimension}-${index}` }, `${flag.dimension}: ${flag.message}`)),
+            ),
+          );
+        }
+
+        if (scorecard.reportPath) {
+          body.push(h('div', { className: 'hb-link', key: 'report', title: scorecard.reportPath }, `${t('report')}: ${scorecard.reportPath}`));
+        }
+        body.push(
+          h(
+            'div',
+            { className: 'hb-sub', key: 'run' },
+            `${t('run')}: ${scorecard.runId} · ${scorecard.harness ? scorecard.harness.name : ''}${scorecard.harness && scorecard.harness.model ? ` · ${scorecard.harness.model}` : ''}`,
+          ),
+        );
+      }
+
+      return h(
+        'div',
+        { className: 'hb-root' },
+        h('style', null, STYLES),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'hb-pill',
+            onClick: toggle,
+            'aria-expanded': open,
+            title: t('title'),
+          },
+          h(
+            'svg',
+            { className: 'hb-glyph', viewBox: '0 0 16 16', 'aria-hidden': true },
+            h('rect', { x: 1, y: 9, width: 3, height: 6, rx: 1, fill: 'var(--dsw-alias-brand-primary)' }),
+            h('rect', { x: 6, y: 5, width: 3, height: 10, rx: 1, fill: 'var(--dsw-alias-brand-primary)' }),
+            h('rect', { x: 11, y: 1, width: 3, height: 14, rx: 1, fill: 'var(--dsw-alias-brand-primary)' }),
+          ),
+          h('span', null, t('open')),
+          live ? h('span', { className: 'hb-dot', style: { background: statusColor(live.status) }, title: t('liveTitle') }) : null,
+          headline ? h('span', { className: 'hb-badge' }, headline) : null,
+        ),
+        open
+          ? h(
+              'section',
+              { className: 'hb-panel', 'aria-label': t('title') },
+              h(
+                'header',
+                { className: 'hb-head' },
+                h(
+                  'div',
+                  { className: 'hb-head-text' },
+                  h('span', { className: 'hb-title' }, t('title')),
+                  h(
+                    'span',
+                    { className: 'hb-sub' },
+                    scorecard
+                      ? `${scorecard.harness ? scorecard.harness.name : ''}${scorecard.harness && scorecard.harness.version ? ` · ${scorecard.harness.version}` : ''}`
+                      : t('open'),
+                  ),
+                ),
+                h(
+                  'div',
+                  { className: 'hb-actions' },
+                  h('button', { type: 'button', className: 'hb-icon', onClick: load, 'aria-label': t('refresh') }, t('refresh')),
+                  h('button', { type: 'button', className: 'hb-icon', onClick: toggle, 'aria-label': t('close') }, '✕'),
+                ),
+              ),
+              ...body,
+            )
+          : null,
+      );
+    }
+
+    const TAB_ID = '@local/harness-bench/charts';
+    const TAB_KIND = 'harness-bench';
+
+    /** Right-sidebar tab: live figures and the four charts for this session. */
+    function ChartsTab(props) {
+      const t = props.t;
+      const live = typeof props.useProjection === 'function' ? props.useProjection('harnessBench') : undefined;
+      const [saved, setSaved] = useState(null);
+      const base = (typeof window !== 'undefined' && window.__HARNESS_BENCH_API__) || '/harness-bench/api';
+      const hasLive = Boolean(live && Array.isArray(live.series) && live.series.length > 0);
+      useEffect(() => {
+        if (hasLive) return undefined;
+        let cancelled = false;
+        fetch(base + '/latest', { headers: { accept: 'application/json' } })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((payload) => {
+            if (!cancelled) setSaved(payload && payload.empty === false ? payload.scorecard : null);
+          })
+          .catch(() => {});
+        return () => {
+          cancelled = true;
+        };
+      }, [base, hasLive]);
+      const timeline = hasLive ? live : saved && saved.timeline;
+      return h(
+        'div',
+        { className: 'hb-root hb-tab' },
+        h('style', null, STYLES),
+        h(
+          'header',
+          { className: 'hb-live-head' },
+          live ? h('span', { className: 'hb-dot', style: { background: statusColor(live.status) }, 'aria-hidden': true }) : null,
+          h('span', { className: 'hb-title' }, t('chartsTitle')),
+          h('span', { className: 'hb-sub' }, hasLive ? t('liveTitle') : saved ? t('savedSource') + ' · ' + saved.runId : ''),
+        ),
+        live ? h(LiveSection, { live, t, hideAlerts: true }) : null,
+        h(Charts, { timeline, t }),
+      );
+    }
+
+    return {
+      inject: ['slots'],
+      apply(ctx) {
+        const t = makeTranslator(ctx);
+        // Optional right-sidebar tab (ui-chat's pattern): without the sidebar
+        // the composer panel draws the charts inline instead.
+        const opener = { current: null, available: () => opener.current !== null, open: () => opener.current && opener.current() };
+        if (typeof ctx.inject === 'function') {
+          ctx.inject(['sidebarRightTabs', 'sidebarRight'], (scope) => {
+            scope.effect(() =>
+              scope.sidebarRightTabs.register({
+                id: TAB_ID,
+                kind: TAB_KIND,
+                priority: 'extension',
+                title: () => t('chartsTitle'),
+                guide: [{ id: 'charts', order: 40, title: () => t('chartsTitle'), description: () => t('chartsGuide') }],
+              }),
+            );
+            scope.slots.inject('sidebar.right.pane.tab', () =>
+              scope.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID }, (tabProps) => h(ChartsTab, Object.assign({}, tabProps, { key: tabProps.sessionId, t }))),
+            );
+            opener.current = () => scope.sidebarRight.openTab(TAB_KIND);
+            scope.effect(() => () => {
+              opener.current = null;
+            });
+          });
+        }
+        ctx.slots.inject('conversation.composer.dock', () =>
+          ctx.slots.register(
+            { name: 'conversation.composer.dock', id: 'harness-bench', order: 30, label: t('open') },
+            (slotProps) => h(Panel, Object.assign({}, slotProps, { t, openCharts: opener })),
+          ),
+        );
+      },
+    };
+  },
+});

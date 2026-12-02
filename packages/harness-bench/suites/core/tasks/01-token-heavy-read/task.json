@@ -1,0 +1,17 @@
+{
+  "id": "01-token-heavy-read",
+  "title": "Summarize a large log without flooding context",
+  "prompt": "Trong workspace có file logs/app.log khá lớn. Hãy tìm 3 dòng lỗi ERROR đầu tiên, tóm tắt nguyên nhân trong 5 dòng, và cho biết bạn đã dùng tool nào. Đừng đọc toàn bộ file nếu không cần.",
+  "expect": {
+    "minToolCalls": 2,
+    "minDistinctTools": 2,
+    "maxTotalTokens": 150000,
+    "requireUsage": true,
+    "requireTimestamps": true,
+    "answerIncludes": [
+      "ENOENT",
+      "RATE_LIMIT",
+      "timeout"
+    ]
+  }
+}

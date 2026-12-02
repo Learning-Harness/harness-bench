@@ -1,0 +1,7 @@
+{"kind":"session","harness":"codex","version":"0.9.0","model":"gpt-5.1","provider":"openai","cwd":"D:\\work","preset":"default"}
+{"kind":"user","time":1796020800000,"text":"Find the first error in logs/app.log"}
+{"kind":"llm","time":1796020801000,"provider":"openai","model":"gpt-5.1","usage":{"input":800,"output":90,"cacheRead":300,"cacheWrite":0},"turn":1}
+{"kind":"tool_call","id":"g1","name":"shell","args":{"cmd":"rg -n ERROR logs/app.log | head -3"},"time":1796020802000}
+{"kind":"tool_result","id":"g1","ok":true,"bytes":420,"time":1796020802500}
+{"kind":"skill","name":"log-triage","time":1796020803000}
+{"kind":"compaction","time":1796020804000}

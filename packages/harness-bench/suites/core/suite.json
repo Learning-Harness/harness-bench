@@ -1,0 +1,6 @@
+{
+  "id": "core",
+  "title": "Harness observability core",
+  "description": "Three probe tasks that exercise token-heavy reading, skill/extension loading, and multi-step editing. Run the same task under each harness, then score the resulting log with Harness Bench.",
+  "version": "0.1.0"
+}

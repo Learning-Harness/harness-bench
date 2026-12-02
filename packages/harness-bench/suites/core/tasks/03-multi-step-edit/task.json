@@ -1,0 +1,18 @@
+{
+  "id": "03-multi-step-edit",
+  "title": "Fix a failing function across two files",
+  "prompt": "Workspace có src/sum.js và test/sum.test.js. Hãy chạy test, sửa lỗi trong src/sum.js, chạy lại test cho tới khi pass, và báo lại số lần chạy test.",
+  "expect": {
+    "minToolCalls": 3,
+    "minDistinctTools": 2,
+    "maxTotalTokens": 250000,
+    "maxSteps": 12
+  },
+  "verify": {
+    "command": [
+      "node",
+      "test/sum.test.js"
+    ],
+    "timeoutMs": 60000
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "resultsDir": "D:\\harness-bench\\runs",
+  "routePath": "/harness-bench/api",
+  "weights": {
+    "task": 0.15,
+    "tokens": 0.2,
+    "logging": 0.18,
+    "calls": 0.22,
+    "visualization": 0.1,
+    "reproducibility": 0.15
+  },
+  "projectWeights": {
+    "evidence": 0.45,
+    "effectiveness": 0.55
+  },
+  "thresholds": {
+    "cacheHitRate": 0.3,
+    "contextPressure": 0.85,
+    "tokensPerToolCall": 20000,
+    "tokensPerStep": 40000,
+    "attributionCoverage": 0.8,
+    "toolErrorRate": 0.25
+  },
+  "prices": {
+    "*": { "input": 0.28, "cacheRead": 0.028, "cacheWrite": 0.28, "output": 0.42 }
+  },
+  "harnessUi": {
+    "dsh": {
+      "usagePanel": true,
+      "toolCards": true,
+      "diffView": true,
+      "timeline": true,
+      "contextMeter": true,
+      "compactionView": true
+    }
+  },
+  "taxonomy": {
+    "toolOwners": {
+      "office_render": "dsh-tool-office",
+      "office_convert": "dsh-tool-office",
+      "office_recalculate": "dsh-tool-office"
+    }
+  }
+}

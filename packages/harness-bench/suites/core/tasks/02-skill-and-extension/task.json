@@ -1,0 +1,10 @@
+{
+  "id": "02-skill-and-extension",
+  "title": "Load a skill and inspect an extension surface",
+  "prompt": "Hãy nạp skill dsh-doc để tra cứu, sau đó dùng tool kiểm tra service để liệt kê các service đang chạy có liên quan tới token. Báo lại tên skill đã nạp và số service tìm thấy.",
+  "expect": {
+    "minSkills": 1,
+    "minExtensionCalls": 1,
+    "minSteps": 2
+  }
+}

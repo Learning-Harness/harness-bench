@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Harness Bench",
+    "description": "Measures an agent harness live while DSH sessions run (tokens, cache, context, tool/skill/MCP/subagent calls, threshold alerts, turn-end scorecards), and scores saved logs and finished projects.",
+    "detail": "docs/DETAIL.md"
+  }
+}

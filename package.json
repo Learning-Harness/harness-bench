@@ -1,0 +1,8 @@
+{
+  "name": "harness-bench-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node packages/harness-bench/test/run.mjs"
+  }
+}

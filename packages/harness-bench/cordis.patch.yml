@@ -1,0 +1,3 @@
+- insert:
+    - id: harness-bench
+      name: '@local/harness-bench'

@@ -1,0 +1,7 @@
+node_modules/
+runs/
+*.log
+!packages/harness-bench/suites/**/*.log
+count.mjs
+.env
+.env.*
