@@ -9,6 +9,14 @@ window.__ModuleLoader__.load({
   id: '@local/harness-bench',
   factory(require) {
     const React = require('react');
+    // Shared by the web platform; the popup portals to <body> so no ancestor
+    // transform or overflow can clip or re-anchor it.
+    let createPortal = null;
+    try {
+      createPortal = require('react-dom').createPortal || null;
+    } catch {
+      createPortal = null;
+    }
     const h = React.createElement;
     const { useCallback, useEffect, useState } = React;
 
@@ -72,6 +80,10 @@ window.__ModuleLoader__.load({
         mcp: 'MCP',
         plugin: 'Plugin',
         subagent: 'Subagent',
+        sourceSession: "This session",
+        sourceSaved: "Latest saved run",
+        savedProject: "Project audit: how well the repo is harnessed (rules, skills, hooks…), not this session",
+        savedSession: "Saved session run",
         openCharts: "Charts",
         chartsTitle: "Harness Bench charts",
         chartsGuide: "Tokens, context, tool calls and alerts per step",
@@ -155,6 +167,10 @@ window.__ModuleLoader__.load({
         mcp: 'MCP',
         plugin: 'Plugin',
         subagent: 'Subagent',
+        sourceSession: "Phiên này",
+        sourceSaved: "Run đã lưu gần nhất",
+        savedProject: "Audit project: repo được dựng harness tốt đến đâu (rules, skills, hooks…), không phải phiên này",
+        savedSession: "Run phiên đã lưu",
         openCharts: "Biểu đồ",
         chartsTitle: "Biểu đồ Harness Bench",
         chartsGuide: "Token, context, lượt gọi tool và cảnh báo theo từng bước",
@@ -189,6 +205,14 @@ window.__ModuleLoader__.load({
 .hb-glyph{width:14px;height:14px;flex:none}
 .hb-badge{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-secondary)}
 .hb-panel{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:12px;max-height:58vh;overflow:auto}
+.hb-popup{position:fixed;top:96px;right:20px;z-index:1000;width:min(440px,calc(100vw - 40px));max-height:calc(100vh - 140px);box-sizing:border-box;box-shadow:0 12px 32px rgba(0,0,0,.28);animation:hb-pop .14s ease-out}
+@keyframes hb-pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.hb-popup{animation:none}}
+.hb-segbar{display:inline-flex;align-self:flex-start;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:2px;gap:2px}
+.hb-seg-btn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;padding:3px 10px;border-radius:6px;cursor:pointer}
+.hb-seg-btn.is-on{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}
+.hb-seg-btn:disabled{opacity:.45;cursor:default}
+.hb-panel>*,.hb-tab>*{flex-shrink:0}
 .hb-head{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
 .hb-head-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .hb-title{font-weight:600;color:var(--dsw-alias-label-primary)}
@@ -636,12 +660,17 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
     function Panel(props) {
       const t = props.t;
       const inTab = props.mode === 'tab';
-      const sidebar = !inTab && props.openCharts && props.openCharts.available();
+      // The dock opens a floating popup at the right edge; the right-sidebar
+      // tab stays available from the sidebar's own tab menu.
+      const sidebar = false;
       const [open, setOpen] = useState(false);
       const [loading, setLoading] = useState(false);
       const [error, setError] = useState(null);
       const [savedCard, setSavedCard] = useState(null);
       const [liveCard, setLiveCard] = useState(null);
+      // Which result is shown: this session's runtime scorecard, or the latest
+      // saved run (which may be a project audit or another session).
+      const [source, setSource] = useState('session');
       const base = (typeof window !== 'undefined' && window.__HARNESS_BENCH_API__) || '/harness-bench/api';
 
       // Live figures ride the `harnessBench` projection: the session-scope slot
@@ -688,7 +717,8 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
 
       useEffect(() => {
         loadSaved();
-      }, [loadSaved]);
+        loadLive();
+      }, [loadSaved, loadLive]);
 
       useEffect(() => {
         if (liveTurns < 1) return undefined;
@@ -697,7 +727,8 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         return () => clearTimeout(timer);
       }, [liveTurns, loadLive]);
 
-      const scorecard = liveCard || savedCard;
+      const showSaved = source === 'saved' || !liveCard;
+      const scorecard = showSaved ? savedCard : liveCard;
 
       useEffect(() => {
         if (!open) return undefined;
@@ -718,10 +749,16 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       if (live) body.push(h(LiveSection, { key: 'live', live, t, hideAlerts: Array.isArray(live.series) && live.series.length > 0 }));
       const chartTimeline = live && Array.isArray(live.series) && live.series.length > 0 ? live : savedCard && savedCard.timeline;
       const charts = chartTimeline ? h(Charts, { key: 'charts', timeline: chartTimeline, t }) : null;
-      if (scorecard) {
-        body.push(
-          h('div', { className: 'hb-sub', key: 'source' }, liveCard ? `${t('liveSource')}${liveCard.partial ? ` · ${t('partial')}` : ''}` : t('savedSource')),
-        );
+      if (liveCard || savedCard) {
+        const tab = (id, label, enabled) =>
+          h('button', { type: 'button', key: id, className: 'hb-seg-btn' + ((id === 'saved') === showSaved ? ' is-on' : ''), disabled: !enabled, 'aria-pressed': (id === 'saved') === showSaved, onClick: () => setSource(id) }, label);
+        body.push(h('div', { className: 'hb-segbar', role: 'group', key: 'switch' }, tab('session', t('sourceSession'), Boolean(liveCard)), tab('saved', t('sourceSaved'), Boolean(savedCard))));
+        const note = showSaved
+          ? savedCard
+            ? (savedCard.mode === 'project' ? t('savedProject') : t('savedSession')) + (savedCard.createdAt ? ' · ' + new Date(savedCard.createdAt).toLocaleString() : '')
+            : ''
+          : t('liveSource') + (liveCard.partial ? ' · ' + t('partial') : '');
+        if (note) body.push(h('div', { className: 'hb-sub', key: 'source' }, note));
       }
       if (loading && !scorecard) body.push(h('p', { className: 'hb-loading', key: 'loading' }, t('loading')));
       else if (error && !scorecard && !live) {
@@ -904,7 +941,12 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           live ? h('span', { className: 'hb-dot', style: { background: statusColor(live.status) }, title: t('liveTitle') }) : null,
           headline ? h('span', { className: 'hb-badge' }, headline) : null,
         ),
-        open && !sidebar ? h('section', { className: 'hb-panel', 'aria-label': t('title') }, header, ...body) : null,
+        open && !sidebar
+          ? (() => {
+              const popup = h('section', { className: 'hb-root hb-panel hb-popup', role: 'dialog', 'aria-label': t('title') }, h('style', null, STYLES), header, ...body);
+              return createPortal && typeof document !== 'undefined' ? createPortal(popup, document.body) : popup;
+            })()
+          : null,
       );
     }
 
