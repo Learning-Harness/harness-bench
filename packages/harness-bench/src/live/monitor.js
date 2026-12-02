@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * Live monitor: follows running DSH sessions and rescores each one at every
  * turn end with the same pipeline `harness_bench_scan` uses on a log file.
@@ -121,7 +122,12 @@ export class LiveMonitor {
     if (!entry.seeded && entry.events.length > 0 && entry.events[0]?.seq > 0) {
       notes.push(`Partial: capture started at seq ${entry.events[0].seq}; earlier events were not observed`);
     }
-    const result = this.engine.scoreRecords([entry.header, ...entry.events], { file: `live:${id}`, sha256: null, bytes: 0, frames: 0, badLines: 0 }, {
+    // Content-address the captured events (JSONL, as committed) so a live run is
+    // as checkable as a scanned file: the same events always give the same digest.
+    const records = [entry.header, ...entry.events];
+    const jsonl = records.map((record) => JSON.stringify(record)).join('\n');
+    const digest = createHash('sha256').update(jsonl).digest('hex');
+    const result = this.engine.scoreRecords(records, { file: `live:${id}`, sha256: digest, bytes: Buffer.byteLength(jsonl), frames: 0, badLines: 0 }, {
       adapter: 'dsh',
       save,
       runId: `live-${id}`,
@@ -207,6 +213,8 @@ export function compactScorecard(scorecard) {
     mode: scorecard.mode,
     harness: scorecard.harness,
     composite: scorecard.composite,
+    figures: scorecard.figures,
+    capability: scorecard.capability,
     dimensions,
     totals: scorecard.totals,
     flags: (scorecard.flags ?? []).slice(0, SUMMARY_FLAGS),

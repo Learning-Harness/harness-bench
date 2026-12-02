@@ -1,13 +1,20 @@
 /**
- * The scoring rubric: dimension scores → weighted composite.
+ * The scorecard: three separate answers, never folded into one number.
  *
- * Chain rule (from JobBench's fact-anchored chains): a dimension with a failed
- * mandatory check scores 0, so a harness cannot compensate for missing token
- * accounting with pretty charts. See docs/DETAIL.md for the rationale and for
- * how to override weights.
+ * 1. `composite` — the task score Q (Harness-Bench, arXiv:2605.27922): only
+ *    for a task actually run by the runner and checked on its final artifacts.
+ *    A plain session has no task, so it gets no score (`kind: "observed"`).
+ * 2. `figures` — raw session numbers (turns, failures, tokens, cost) reported
+ *    beside the score, as Harness-Bench reports tokens/requests/cost.
+ * 3. `capability` — a checklist of what the harness's log records (tokens,
+ *    calls, logging, reproducibility, declared UI). It is constant for a given
+ *    harness format, so it compares harnesses, not sessions.
+ *
+ * Chain rule (JobBench): a failed mandatory check zeroes its dimension.
  */
 import { enrichRun } from './analyze.js';
 import { evaluateAll } from './metrics/index.js';
+import { sessionFigures } from './metrics/session.js';
 import { round } from './util.js';
 
 export function gradeOf(score) {
@@ -27,12 +34,15 @@ export function gradeOf(score) {
  */
 export function buildScorecard(run, ctx) {
   enrichRun(run, ctx.config);
-  const dimensions = evaluateAll(run, { config: ctx.config, task: ctx.task, outcome: ctx.outcome ?? null });
+  const outcome = ctx.outcome ?? null;
+  const dimensions = evaluateAll(run, { config: ctx.config, task: ctx.task, outcome });
+  const taskDimension = dimensions.task ?? null;
   const configured = ctx.config.weights ?? {};
   let weightSum = 0;
   let scoreSum = 0;
   const usedWeights = {};
   for (const [id, dimension] of Object.entries(dimensions)) {
+    if (id === 'task') continue; // the task is the score, not a capability
     const weight = Number.isFinite(configured[id]) ? configured[id] : 0;
     if (dimension.score === null || weight <= 0) continue;
     usedWeights[id] = weight;
@@ -40,7 +50,11 @@ export function buildScorecard(run, ctx) {
     scoreSum += dimension.score * weight;
     dimension.weight = weight;
   }
-  const composite = weightSum > 0 ? round(scoreSum / weightSum, 1) : 0;
+  const capabilityScore = weightSum > 0 ? round(scoreSum / weightSum, 1) : null;
+  // Q exists only when the runner executed the task and checked its result.
+  const cases = outcome?.cases ?? null;
+  const taskScore = cases && Number.isFinite(taskDimension?.outcomeScore) ? taskDimension.outcomeScore : null;
+  const figures = sessionFigures(run);
   const normalized = {};
   for (const [id, weight] of Object.entries(usedWeights)) {
     normalized[id] = round(weight / weightSum, 4);
@@ -57,7 +71,7 @@ export function buildScorecard(run, ctx) {
   if (run.log.badLines > 0) flags.push({ dimension: 'logging', message: `${run.log.badLines} log lines were unparsable` });
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     mode: 'run',
     runId: ctx.runId,
     createdAt: new Date().toISOString(),
@@ -83,13 +97,34 @@ export function buildScorecard(run, ctx) {
       contextWindow: run.totals.contextWindow,
       durationMs: run.durationMs,
       errorCount: run.log.errors,
+      toolErrors: run.calls.filter((call) => call.result?.isError === true).length,
+      turnErrors: run.log.turnErrors ?? 0,
+      duplicateResults: run.log.duplicateResults ?? 0,
     },
     dimensions: normalizeDimensions(dimensions),
-    composite: {
-      score: composite,
-      grade: gradeOf(composite),
+    composite: taskScore === null
+      ? {
+          kind: 'observed',
+          score: null,
+          grade: null,
+          reason: outcome ? 'the task defines no outcome check' : 'no task was run: a session is described by its figures, not graded',
+        }
+      : {
+          kind: 'task',
+          score: taskScore,
+          grade: null,
+          success: cases.success,
+          full: cases.full,
+          atLeast80: taskScore >= 80,
+          failedCore: cases.failedCore,
+          failedGates: cases.failedGates,
+        },
+    figures,
+    capability: {
+      score: capabilityScore,
+      grade: gradeOf(capabilityScore),
       weights: normalized,
-      renormalized: weightSum !== 1,
+      note: 'What the harness log records; constant for one harness format, so it compares harnesses, not sessions.',
     },
     flags,
     notes: run.meta.notes,

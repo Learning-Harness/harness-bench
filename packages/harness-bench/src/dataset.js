@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { canonicalJson, readJson, sha256 } from './util.js';
+import { normalizeCases } from './cases.js';
 
 export function suitsDir(dataDir) {
   return path.join(dataDir, 'suites');
@@ -102,6 +103,8 @@ function normalizeVerify(raw) {
 
 function normalizeTask(suiteId, suiteRoot, raw, taskDir) {
   const prompt = typeof raw.prompt === 'string' ? raw.prompt : '';
+  const cases = normalizeCases(raw);
+  if (cases && cases.errors.length > 0) throw new Error(`task "${raw.id}" in suite "${suiteId}": ${cases.errors.join('; ')}`);
   return {
     suiteId,
     id: raw.id,
@@ -111,6 +114,7 @@ function normalizeTask(suiteId, suiteRoot, raw, taskDir) {
     workspace: taskDir && typeof raw.workspace === 'string' ? path.join(taskDir, raw.workspace) : taskDir ? path.join(taskDir, 'workspace') : null,
     expect: raw.expect && typeof raw.expect === 'object' ? raw.expect : {},
     verify: normalizeVerify(raw.verify),
+    cases,
     rubricFile: taskDir ? path.join(taskDir, 'rubric.json') : null,
     source: taskDir ?? path.join(suiteRoot, raw.id ?? 'inline'),
   };

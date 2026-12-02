@@ -20,6 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadTask } from './dataset.js';
 import { findSessionById } from './session-file.js';
+import { evaluateCases } from './cases.js';
 
 const TAIL = 4000;
 
@@ -50,16 +51,16 @@ export async function runTask(engine, input) {
   const stream = parseStream(harness.stdout);
   const sessionId = stream.sessionId;
 
+  // Score the final artifacts only (Harness-Bench): every case's checks run
+  // against the finished workspace, compared with the untouched seed.
+  const cases = task.cases
+    ? await evaluateCases(task.cases, { workDir, seedDir: task.workspace && fs.existsSync(task.workspace) ? task.workspace : null, answer: stream.answer ?? null, runCommand: run })
+    : null;
   let verify = null;
-  if (task.verify) {
-    const result = await run(task.verify.command[0], task.verify.command.slice(1), { cwd: workDir, timeoutMs: task.verify.timeoutMs });
-    verify = {
-      command: task.verify.command.join(' '),
-      exitCode: result.exitCode,
-      timedOut: result.timedOut,
-      passed: result.exitCode === 0 && !result.timedOut,
-      output: tail(`${result.stdout}${result.stderr}`),
-    };
+  if (cases?.legacy) {
+    const only = cases.cases[0];
+    const command = only.checks[0];
+    verify = { command: task.verify.command.join(' '), exitCode: Number(/exit (-?d+)/.exec(command.detail)?.[1] ?? NaN), timedOut: /timed out/.test(command.detail), passed: only.passed, output: command.output ?? '' };
   }
 
   const outcome = {
@@ -74,6 +75,7 @@ export async function runTask(engine, input) {
     durationMs: Date.now() - started,
     answer: stream.answer,
     verify,
+    cases,
   };
 
   const logFile = sessionId ? findSessionById(sessionId, engine.config.sessionsDir) : null;

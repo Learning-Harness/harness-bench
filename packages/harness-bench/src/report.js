@@ -22,8 +22,38 @@ export function renderReport(scorecard, run) {
   );
   if (scorecard.task) lines.push(`Task: **${scorecard.task.suite}/${scorecard.task.id}** — ${scorecard.task.title}`);
   lines.push('');
-  lines.push(`**Composite: ${scorecard.composite.score} / 100 (${scorecard.composite.grade})**`);
+  const composite = scorecard.composite;
+  if (composite.kind === 'task') {
+    lines.push(`**Task score Q: ${composite.score} / 100** · ${composite.success ? 'success' : 'not a success'}${composite.full ? ' · every case passed (R1)' : ''}`);
+  } else if (composite.kind === 'observed') {
+    lines.push(`**Not graded** — ${composite.reason}.`);
+  } else {
+    lines.push(`**Composite: ${composite.score} / 100 (${composite.grade})**`);
+  }
   lines.push('');
+  const cases = scorecard.outcome?.cases;
+  if (cases) {
+    lines.push('## Outcome cases', '', 'Q = gate × Σ weight × passed, on the final workspace only (Harness-Bench rules).', '');
+    lines.push('| Case | Weight | Result | Detail |', '| --- | ---: | :---: | --- |');
+    for (const item of cases.cases) {
+      const weight = item.gate ? 'gate' : `${Math.round(item.weight * 100)}%${item.core ? ' core' : ''}`;
+      const detail = item.checks.map((check) => check.detail).join('; ').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+      lines.push(`| ${item.title} (\`${item.id}\`) | ${weight} | ${item.passed ? '✓' : '✗'} | ${detail} |`);
+    }
+    lines.push('');
+  }
+  const figures = scorecard.figures;
+  if (figures) {
+    const pct = (value) => (value === null || value === undefined ? '—' : `${Math.round(value * 1000) / 10}%`);
+    lines.push('## Session figures', '', 'Raw numbers, reported beside the score and never folded into it.', '');
+    lines.push('| Turns ok | Turns failed | Tool calls | Tool errors | Error streak | Steps | Fresh tokens | Cache hit | Peak context | Cost |');
+    lines.push('| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+    lines.push(`| ${figures.turnsCompleted} | ${figures.turnsFailed} | ${figures.toolCalls} | ${figures.toolErrors} (${pct(figures.toolErrorRate)}) | ${figures.maxErrorStreak} | ${figures.steps} | ${fmt(figures.freshTokens)} | ${pct(figures.cacheHitRate)} | ${pct(figures.contextPressure)} | $${round(figures.costUsd, 4)} |`);
+    lines.push('');
+  }
+  if (scorecard.capability) {
+    lines.push(`## Harness capability — ${scorecard.capability.score ?? '—'} / 100`, '', scorecard.capability.note, '');
+  }
   lines.push('## Score card');
   lines.push('');
   lines.push('| Dimension | Score | Grade | Weight | Failed | N/A |');

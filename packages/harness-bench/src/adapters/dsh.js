@@ -70,7 +70,10 @@ export function normalize(context) {
         const entry = turns.get(turn) ?? { turn, at: null, endAt: null, reason: null, steps: 0 };
         entry.endAt = at;
         entry.reason = data.reason?.kind ?? null;
-        if (data.reason?.kind === 'error') run.log.errors += 1;
+        if (data.reason?.kind === 'error') {
+          run.log.errors += 1;
+          run.log.turnErrors = (run.log.turnErrors ?? 0) + 1;
+        }
         turns.set(turn, entry);
         break;
       }
@@ -171,6 +174,13 @@ export function normalize(context) {
         const callId = typeof message.source?.callId === 'string' ? message.source.callId : typeof message.toolCallId === 'string' ? message.toolCallId : null;
         const call = callId ? calls.get(callId) : null;
         if (!call) break;
+        // DSH can re-append a settled result later (e.g. around compaction).
+        // The first one is the real completion: later copies would stretch the
+        // call's duration to the replay time and count its error twice.
+        if (call.result.ok !== null) {
+          run.log.duplicateResults = (run.log.duplicateResults ?? 0) + 1;
+          break;
+        }
         const text = Array.isArray(message.content) ? message.content.map((block) => (block?.type === 'text' ? block.text : '')).join('') : '';
         const isError = message.isError === true || Boolean(data.error);
         call.endedAt = at;

@@ -64,14 +64,6 @@ export function evaluate(run, ctx) {
   );
   checks.push(
     check(
-      'calls.error-rate',
-      'Tool failure rate is observable',
-      total === 0 ? 'na' : errors === 0 || errorRate <= thresholds.toolErrorRate ? 'pass' : 'warn',
-      { detail: `${errors}/${total} calls failed (${Math.round(errorRate * 100)}%)` },
-    ),
-  );
-  checks.push(
-    check(
       'calls.attributed',
       `Tool calls are attributed to a source (${Math.round(thresholds.attributionCoverage * 100)}%)`,
       total === 0 ? 'na' : ratio(attributed, total) >= thresholds.attributionCoverage ? 'pass' : ratio(attributed, total) >= thresholds.attributionCoverage / 2 ? 'warn' : 'fail',

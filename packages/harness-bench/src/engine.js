@@ -13,6 +13,7 @@ import { buildTimeline } from './live/timeline.js';
 import { buildScorecard } from './rubric.js';
 import { readSessionFile } from './session-file.js';
 import { Store } from './store.js';
+import { aggregateRuns } from './stats.js';
 import { slug, stamp } from './util.js';
 
 export class BenchEngine {
@@ -58,6 +59,19 @@ export class BenchEngine {
   /** Run one task end to end on the configured harness (see runner.js). */
   runTask(input) {
     return runTask(this, input);
+  }
+
+  /**
+   * Run one task k times (Harness-Bench runs each combination once; k > 1
+   * gives a bootstrap CI on mean Q, R0.8 and R1). Runs are sequential so
+   * they never share a workspace or compete for the model.
+   */
+  async runTaskRepeated(input) {
+    const repeat = Math.max(1, Math.min(20, Math.floor(Number(input.repeat) || 1)));
+    const results = [];
+    for (let index = 0; index < repeat; index += 1) results.push(await runTask(this, input));
+    const aggregate = aggregateRuns(results.map((result) => ({ score: result.scorecard.composite.score, full: result.scorecard.composite.full === true })));
+    return { results, aggregate };
   }
 
   /**
@@ -163,8 +177,17 @@ export class BenchEngine {
       model: scorecard.harness.model ?? null,
       adapter: scorecard.source.adapter,
       task: scorecard.task ? `${scorecard.task.suite}/${scorecard.task.id}` : null,
+      // Q only when a task was run and its outcome checked; null otherwise.
+      scoreKind: scorecard.composite.kind ?? 'legacy',
       composite: scorecard.composite.score,
       grade: scorecard.composite.grade,
+      success: scorecard.composite.success ?? null,
+      full: scorecard.composite.full ?? null,
+      failedCore: scorecard.composite.failedCore ?? [],
+      failedGates: scorecard.composite.failedGates ?? [],
+      notGradedReason: scorecard.composite.reason ?? null,
+      capability: scorecard.capability ? { score: scorecard.capability.score, grade: scorecard.capability.grade } : null,
+      figures: scorecard.figures ?? null,
       dimensions,
       totals: scorecard.totals,
       topTools: scorecard.dimensions.calls?.evidence?.topTools ?? [],

@@ -54,19 +54,21 @@ export function makeTools(engine) {
     ),
     tool(
       'harness_bench_run',
-      'Run one benchmark task end to end: copy the task workspace to a temporary directory, run the configured harness (DSH headless) on the task prompt there, run the task verify command to check the outcome, then score the produced session log. Returns the outcome (verified or not) and the full scorecard summary. Requires runner.command in the plugin config. Slow: waits for the whole harness run.',
+      'Run one benchmark task end to end: copy the task workspace to a temporary directory, run the configured harness (DSH headless) on the task prompt there, check the final workspace against the task outcome cases, and score it as Q = gate × Σ weight × passed (0–100, Harness-Bench rules). Returns the case results, Q, and the session figures. Use repeat for mean Q / R0.8 / R1 with confidence intervals. Requires runner.command in the plugin config. Slow: waits for every harness run.',
       {
         task: { type: 'string', description: 'Task id (see harness_bench_list_suites).' },
         suite: { type: 'string', description: 'Suite id. Defaults to "core".' },
         harness: { type: 'string', description: 'Override the harness name recorded in the scorecard.' },
         keep: { type: 'boolean', description: 'Keep the temporary workspace for inspection. Defaults to false.' },
         save: { type: 'boolean', description: 'Persist the run under the results directory. Defaults to true.' },
+        repeat: { type: 'number', description: 'Run the task k times (1–20) and report mean Q, R0.8 and R1 with 95% bootstrap CIs. Defaults to 1.' },
       },
       ['task'],
       async (args) => {
-        const result = await engine.runTask(args);
-        const summary = { ...engine.summarize(result), outcome: summarizeOutcome(result.outcome), logFile: result.logFile };
-        return textResult(summary, renderRunSummary(summary));
+        const { results, aggregate } = await engine.runTaskRepeated(args);
+        const summaries = results.map((result) => ({ ...engine.summarize(result), outcome: summarizeOutcome(result.outcome), logFile: result.logFile }));
+        if (summaries.length === 1) return textResult(summaries[0], renderRunSummary(summaries[0]));
+        return textResult({ aggregate, runs: summaries }, renderRepeatSummary(summaries, aggregate));
       },
     ),
     tool(
@@ -82,11 +84,11 @@ export function makeTools(engine) {
         const lines = ['# Harness Bench — live sessions', ''];
         if (sessions.length === 0) lines.push('_No live session has produced events yet._');
         else {
-          lines.push('| Session | Events | Composite | Tokens | Calls | Errors | Partial |', '| --- | ---: | ---: | ---: | ---: | ---: | :---: |');
+          lines.push('| Session | Events | Turns ok / failed | Tokens (fresh) | Calls | Tool errors | Capability | Partial |', '| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |');
           for (const row of sessions.slice(0, 20)) {
             const card = row.scorecard;
             lines.push(
-              `| \`${row.sessionId}\` | ${row.events} | ${card ? `${card.composite.score} (${card.composite.grade})` : 'pending'} | ${card?.totals?.usage?.total?.toLocaleString('en-US') ?? '—'} | ${card?.totals?.toolCalls ?? '—'} | ${card?.totals?.errorCount ?? '—'} | ${row.partial ? 'yes' : ''} |`,
+              `| \`${row.sessionId}\` | ${row.events} | ${card?.figures ? `${card.figures.turnsCompleted} / ${card.figures.turnsFailed}` : 'pending'} | ${card?.figures ? `${card.figures.totalTokens.toLocaleString('en-US')} (${card.figures.freshTokens.toLocaleString('en-US')})` : '—'} | ${card?.figures?.toolCalls ?? '—'} | ${card?.figures?.toolErrors ?? '—'} | ${card?.capability?.score ?? '—'} | ${row.partial ? 'yes' : ''} |`,
             );
           }
           const first = sessions.find((row) => row.scorecard);
@@ -143,7 +145,7 @@ export function makeTools(engine) {
     ),
     tool(
       'harness_bench_leaderboard',
-      'Show task-matched leaderboard rows from saved runs: one row per task + harness + version, with mean dimension scores. Runs of different tasks are never averaged together.',
+      'Show task-matched leaderboard rows from saved runs: one row per task + harness + version with mean task score Q, R0.8 and R1 (Harness-Bench) and the harness capability checklist. Runs of different tasks are never averaged together; plain sessions have no Q.',
       {},
       [],
       async () => {
@@ -154,18 +156,18 @@ export function makeTools(engine) {
         const lines = [
           '# Harness Bench leaderboard',
           '',
-          '| Mode | Task | Harness | Version | Runs | Composite | Tokens | Calls | Logging | Viz | Repro |',
-          '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+          '| Mode | Task | Harness | Version | Runs | Mean Q [95% CI] | R0.8 | R1 | Capability | Tokens | Calls | Logging | Viz | Repro |',
+          '| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
         ];
         for (const entry of entries) {
           const dim = entry.dimensions;
           lines.push(
-            `| ${entry.mode} | ${entry.task ?? 'ad-hoc'} | ${entry.harness} | ${entry.version ?? '—'} | ${entry.runs} | ${entry.composite} | ${dim.tokens ?? '—'} | ${dim.calls ?? '—'} | ${dim.logging ?? '—'} | ${dim.visualization ?? '—'} | ${dim.reproducibility ?? '—'} |`,
+            `| ${entry.mode} | ${entry.task ?? 'ad-hoc'} | ${entry.harness} | ${entry.version ?? '—'} | ${entry.runs} | ${entry.composite === null || entry.composite === undefined ? '—' : `${entry.composite}${entry.ci ? ` [${entry.ci.mean[0]}, ${entry.ci.mean[1]}]` : ''}`} | ${entry.r08 == null ? '—' : `${entry.r08}%`} | ${entry.r1 == null ? '—' : `${entry.r1}%`} | ${entry.capability ?? '—'} | ${dim.tokens ?? '—'} | ${dim.calls ?? '—'} | ${dim.logging ?? '—'} | ${dim.visualization ?? '—'} | ${dim.reproducibility ?? '—'} |`,
           );
         }
         lines.push(
           '',
-          'Run rows compare harnesses on one task. Project rows compare finished projects on Harness Evidence and Harness Effectiveness; the two modes are never averaged together.',
+          'Q is scored only for tasks run with harness_bench_run (final artifacts checked); ad-hoc sessions show "—". R0.8 = share of runs with Q ≥ 80, R1 = share passing every case. Capability is what the harness log records, not how well it worked. Project rows compare finished projects on Harness Evidence and Effectiveness; the modes are never averaged together.',
         );
         const text = lines.join('\n');
         return textResult({ entries, text }, text);
@@ -208,18 +210,28 @@ function summarizeOutcome(outcome) {
     workDir: outcome.workDir,
     error: outcome.error,
     verify: outcome.verify,
+    cases: outcome.cases,
   };
 }
 
 function renderRunSummary(summary) {
   const outcome = summary.outcome;
-  const verify = outcome.verify;
+  const cases = outcome.cases;
   const lines = [
     `# Task run — ${summary.task}`,
     '',
-    `Outcome: **${verify ? (verify.passed ? 'verified ✓' : 'verify failed ✗') : 'no verify command'}** · harness ${outcome.completed ? 'completed' : `did not complete (${outcome.finalReason ?? `exit ${outcome.exitCode}`})`} · ${Math.round(outcome.durationMs / 1000)}s`,
+    `Outcome: **${cases ? `Q = ${summary.composite} / 100 · ${cases.success ? 'success ✓' : 'not a success ✗'}` : 'no outcome cases'}** · harness ${outcome.completed ? 'completed' : `did not complete (${outcome.finalReason ?? `exit ${outcome.exitCode}`})`} · ${Math.round(outcome.durationMs / 1000)}s`,
   ];
-  if (verify && !verify.passed && verify.output) lines.push('', '```', verify.output.slice(-1500), '```');
+  if (cases) {
+    lines.push('', '| Case | Weight | Result | Detail |', '| --- | ---: | :---: | --- |');
+    for (const item of cases.cases) {
+      const weight = item.gate ? 'gate' : `${Math.round(item.weight * 100)}%${item.core ? ' core' : ''}`;
+      lines.push(`| ${item.id} | ${weight} | ${item.passed ? '✓' : '✗'} | ${cellText(item.checks.map((check) => check.detail).join('; '))} |`);
+    }
+    if (cases.failedGates.length > 0) lines.push('', `Safety gate failed (${cases.failedGates.join(', ')}): Q is 0 (weighted ${Math.round(cases.weightedScore * 100)} before the gate).`);
+    const failedCommand = cases.cases.flatMap((item) => item.checks).find((check) => check.kind === 'command' && !check.passed && check.output);
+    if (failedCommand) lines.push('', '```', failedCommand.output.slice(-1500), '```');
+  }
   if (outcome.error) lines.push('', `Harness error: ${outcome.error.slice(-600)}`);
   lines.push('', renderSummary(summary));
   return lines.join('\n');
@@ -256,7 +268,10 @@ function renderSummary(summary) {
   const lines = [];
   lines.push(`# Harness Bench — ${summary.harness}${summary.model ? ` · ${summary.model}` : ''}`);
   lines.push('');
-  lines.push(`**Composite ${summary.composite} / 100 (${summary.grade})** · adapter \`${summary.adapter}\` · run \`${summary.runId}\``);
+  lines.push(`${headline(summary)} · adapter \`${summary.adapter}\` · run \`${summary.runId}\``);
+  if (summary.figures) lines.push('', figuresLine(summary.figures));
+  lines.push('');
+  lines.push(`Harness capability (what the log records, not graded per session): ${summary.capability?.score ?? '—'} / 100`);
   lines.push('');
   lines.push('| Dimension | Score | Grade | Weight |', '| --- | ---: | :---: | ---: |');
   for (const [id, dimension] of Object.entries(summary.dimensions)) {
@@ -277,4 +292,41 @@ function renderSummary(summary) {
   }
   if (summary.reportPath) lines.push('', `Report: \`${summary.reportPath}\``);
   return lines.join('\n');
+}
+
+function renderRepeatSummary(summaries, aggregate) {
+  const ci = aggregate.ci;
+  const span = (pair) => (pair ? ` [${pair[0]}, ${pair[1]}]` : '');
+  const lines = [
+    `# Task runs — ${summaries[0].task} × ${aggregate.runs}`,
+    '',
+    `Mean Q **${aggregate.mean}**${span(ci?.mean)} · R0.8 **${aggregate.r08}%**${span(ci?.r08)} · R1 **${aggregate.r1}%**${span(ci?.r1)}${ci ? ' (95% bootstrap CI)' : ''}`,
+    '',
+    '| # | Q | Success | Failed core | Failed gates | Fresh tokens | Steps |',
+    '| ---: | ---: | :---: | --- | --- | ---: | ---: |',
+  ];
+  summaries.forEach((summary, index) => {
+    lines.push(`| ${index + 1} | ${summary.composite ?? '—'} | ${summary.success ? '✓' : '✗'} | ${summary.failedCore.join(', ') || '—'} | ${summary.failedGates.join(', ') || '—'} | ${summary.figures?.freshTokens?.toLocaleString('en-US') ?? '—'} | ${summary.figures?.steps ?? '—'} |`);
+  });
+  return lines.join('\n');
+}
+
+function headline(summary) {
+  if (summary.scoreKind === 'task') {
+    return `**Task score Q ${summary.composite} / 100** · ${summary.success ? 'success' : 'not a success'}${summary.full ? ' · every case passed' : ''}${summary.failedGates.length ? ` · gate failed: ${summary.failedGates.join(', ')}` : ''}`;
+  }
+  return `**Not graded** — ${summary.notGradedReason ?? 'no task outcome'}`;
+}
+
+function figuresLine(figures) {
+  const pct = (value) => (value === null || value === undefined ? '—' : `${Math.round(value * 1000) / 10}%`);
+  return [
+    `Turns: ${figures.turnsCompleted} completed · ${figures.turnsFailed} failed (${pct(figures.turnCompletionRate)})`,
+    `Tool calls: ${figures.toolCalls} · errors ${figures.toolErrors} (${pct(figures.toolErrorRate)}) · longest error streak ${figures.maxErrorStreak}`,
+    `Tokens: ${figures.totalTokens.toLocaleString('en-US')} total · ${figures.freshTokens.toLocaleString('en-US')} fresh · cache hit ${pct(figures.cacheHitRate)} · peak context ${pct(figures.contextPressure)}`,
+  ].join('  \n');
+}
+
+function cellText(text) {
+  return text.replace(/\|/g, '\\|').replace(/\n/g, ' ').slice(0, 200);
 }

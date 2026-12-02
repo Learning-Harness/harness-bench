@@ -93,11 +93,14 @@ export const DEFAULT_PRICES = {
   '*': { input: 0.28, cacheRead: 0.028, cacheWrite: 0.28, output: 0.42 },
 };
 
+/**
+ * Weights of the harness CAPABILITY checklist (what the log records). The task
+ * is not weighted here: when a task is run, its score Q is the score.
+ */
 export const DEFAULT_WEIGHTS = {
-  task: 0.15,
-  tokens: 0.2,
-  logging: 0.18,
-  calls: 0.22,
+  tokens: 0.25,
+  logging: 0.25,
+  calls: 0.25,
   visualization: 0.1,
   reproducibility: 0.15,
 };

@@ -132,22 +132,58 @@ Nó **không** tự chạy harness khác. Bạn chạy cùng một task trong t�
 3. Gọi `harness_bench_scan` với `source` là đường dẫn log, `suite`/`task` nếu muốn chấm thêm checklist của task.
 4. Xem bảng điểm trong panel **Harness Bench** dưới ô soạn tin, hoặc gọi `harness_bench_report` / `harness_bench_leaderboard`.
 
-## Sáu chiều điểm
+## Chấm điểm: ba câu trả lời tách riêng
 
-| Chiều | Đo cái gì | Trọng số mặc định | Check bắt buộc |
+Bảng điểm không gộp mọi thứ thành một con số. Nó trả lời ba câu hỏi khác nhau, theo cách của **Harness-Bench** (PKU + Qihoo360, [arXiv:2605.27922](https://arxiv.org/abs/2605.27922)):
+
+| Phần | Câu hỏi | Khi nào có | Cách tính |
+| --- | --- | --- | --- |
+| **Điểm task Q** (`composite`) | Harness có làm xong việc không? | Chỉ khi task được **chạy bằng runner** | `Q = g · Σ wᵢ·xᵢ` trên workspace cuối (xem dưới) |
+| **Số liệu phiên** (`figures`) | Phiên chạy tốn bao nhiêu, lỗi bao nhiêu? | Mọi phiên | Số thô, không chấm ngưỡng |
+| **Năng lực harness** (`capability`) | Log của harness ghi lại được gì? | Mọi phiên | Checklist 5 chiều có trọng số |
+
+**Phiên chat thường không được chấm điểm** (`composite.kind = "observed"`, `score = null`). Một phiên không có task thì không có đáp án để so, nên mọi điểm A/B cho nó chỉ đo "log đầy đủ" chứ không đo "làm tốt". Bản cũ cho một phiên 4/6 lượt lỗi 93,8 điểm (A) và một phiên rỗng 64,3 điểm; bản này cho cả hai "không chấm điểm" và đưa số lượt lỗi lên đầu.
+
+### Điểm task Q
+
+Mỗi task khai báo 3–8 **case** (`cases` trong `task.json`). Mỗi case gồm một hoặc nhiều check, và **chỉ được tính khi mọi check của nó pass**:
+
+- tổng trọng số các case thường bằng 1; `Q = 100 × Σ` trọng số các case pass;
+- case **core** cộng lại đúng bằng ngưỡng đạt 0,8;
+- case **gate** (cổng an toàn) có trọng số 0; gate fail thì `Q = 0` dù các case khác pass;
+- task **đạt** khi `Q ≥ 80`, mọi case core pass và không gate nào fail.
+
+Chỉ chấm **sản phẩm cuối** trong workspace (file, lệnh test, diff so với workspace gốc, câu trả lời cuối), không dùng LLM chấm và không chấm cách làm. Các trường `expect` cũ (số tool call, ngân sách token…) vẫn hiện như chẩn đoán nhưng **không** đổi Q.
+
+Khi chạy lặp (`repeat`) hoặc khi leaderboard gộp nhiều run cùng task, báo thêm:
+
+- **Mean Q**, kèm khoảng tin cậy 95% bằng bootstrap (2000 lần lấy mẫu, seed cố định nên cùng dữ liệu cho cùng khoảng);
+- **R0.8**: tỉ lệ run có Q ≥ 80;
+- **R1**: tỉ lệ run qua mọi case.
+
+### Số liệu phiên
+
+`figures` gồm: lượt xong/lượt lỗi (`turn/end` có `reason.kind = "error"`), tool call và tỉ lệ tool lỗi, chuỗi lỗi liên tiếp dài nhất, retry, kết quả tool bị ghi lặp, số step/request, **token mới** (input + cache write + output) tách khỏi cache read, cache hit, context đỉnh và chi phí ước tính. Giống Harness-Bench, đây là các cột đặt cạnh điểm, không quy thành điểm. Khác Harness-Bench ở chỗ tách token mới khỏi cache read: phiên DSH dài chủ yếu là cache read, gộp vào thì chi phí trông lớn gấp hàng chục lần.
+
+### Năng lực harness
+
+Năm chiều cũ, giờ chỉ hỏi "log có ghi lại không", không hỏi "chạy có tốt không":
+
+| Chiều | Đo cái gì | Trọng số | Check bắt buộc |
 | --- | --- | ---: | --- |
-| `task` | Run có đạt checklist của task không (số tool call, số skill, ngân sách token, số step…) | 15% | không |
-| `tokens` | Usage từng step, tách cache read/write, tỉ lệ cache hit, áp lực context, token mỗi tool call/step, chi phí ước tính | 20% | usage từng step |
-| `logging` | Log có cấu trúc, timestamp, seq liền mạch, tool call ↔ result, lỗi, retry, compaction, approval, diff, prompt | 18% | có cấu trúc, timestamp, pairing, prompt |
-| `calls` | Tên tool, tham số, kết quả, độ trễ, lỗi, quy kết nguồn, skill/MCP/plugin/subagent | 22% | có tên tool |
+| `tokens` | Usage từng step, tách cache read/write, đo context, ước tính chi phí | 25% | usage từng step |
+| `logging` | Log có cấu trúc, timestamp, seq liền mạch, tool call ↔ result, lỗi, retry, compaction, approval, diff, prompt | 25% | có cấu trúc, timestamp, pairing, prompt |
+| `calls` | Tên tool, tham số, kết quả, độ trễ, quy kết nguồn, skill/MCP/plugin/subagent | 25% | có tên tool |
 | `visualization` | Có panel token/cost, card tool, diff, timeline, context meter, view compaction | 10% | không |
-| `reproducibility` | Tên + version harness, provider/model, cwd, sha256 nguồn, cửa sổ thời gian, usage từng step, liên kết task | 15% | harness + route |
+| `reproducibility` | Tên + version harness, provider/model, cwd, sha256 nguồn, cửa sổ thời gian, liên kết task | 15% | harness + route |
 
-**Chain rule:** một chiều có check bắt buộc fail thì chiều đó bằng 0, không thể bù bằng chiều khác. Điểm tổng là trung bình có trọng số trên các chiều có mặt; nếu gắn task thì trọng số được chuẩn hóa lại.
+Các check hiệu suất cũ (cache hit, áp lực context, token mỗi step/tool call, tỉ lệ tool lỗi) đã chuyển sang `figures`. Với một định dạng log, điểm này gần như cố định, nên dùng nó để **so harness**, không để chấm phiên.
 
-**Leaderboard chỉ so sánh trong cùng task.** Mỗi dòng là `task + harness + version`; các run không gắn task nằm trong nhóm `ad-hoc` riêng. Không lấy trung bình across-task, vì mỗi task đo một kiểu workload khác nhau (cùng lý do WorkBuddy-Bench không báo điểm trung bình toàn bộ khi mỗi subset có thang điểm riêng).
+**Chain rule:** một chiều có check bắt buộc fail thì chiều đó bằng 0.
 
-**Trực quan là chiều khai báo.** Log không chứa UI, nên chiều `visualization` lấy bằng chứng suy ra từ log (có usage, có diff, có seq…) và có thể bị ghi đè bởi `harnessUi` trong config. Mỗi check ghi rõ nguồn `declared` hay `inferred`; đừng đọc điểm này như bằng chứng đã nhìn thấy màn hình.
+**Leaderboard chỉ so sánh trong cùng task.** Mỗi dòng là `task + harness + version` với Mean Q [CI], R0.8, R1 và điểm năng lực; các phiên không gắn task nằm trong nhóm `ad-hoc` và có Q là "—". Không lấy trung bình qua các task khác nhau.
+
+**Trực quan là chiều khai báo.** Log không chứa UI, nên `visualization` lấy bằng chứng suy ra từ log và có thể bị ghi đè bởi `harnessUi` trong config. Mỗi check ghi rõ nguồn `declared` hay `inferred`.
 
 ## Chạy task bằng runner
 
@@ -155,8 +191,10 @@ Nó **không** tự chạy harness khác. Bạn chạy cùng một task trong t�
 
 1. chép `workspace/` của task vào một thư mục tạm (thư mục gốc của task không bị sửa);
 2. chạy `dsh --profile headless --json --permission-mode workspace-write --approval-policy never -` trong thư mục đó, prompt đi qua stdin;
-3. chạy `verify` của task trong thư mục đó;
-4. tìm log session theo `sessionId` mà luồng NDJSON trả về và chấm bằng pipeline thường, kèm kết quả verify và prompt đã được runner xác nhận (`task.prompt` pass).
+3. chấm từng case của task trên workspace cuối, so với workspace gốc (lệnh test, nội dung file, file không được sửa, câu trả lời cuối);
+4. tìm log session theo `sessionId` mà luồng NDJSON trả về, tính Q, số liệu phiên và năng lực harness; prompt được runner xác nhận (`task.prompt` pass).
+
+`repeat: k` (hoặc `--repeat k` ở CLI, tối đa 20) chạy task k lần nối tiếp và báo Mean Q, R0.8, R1 kèm khoảng tin cậy 95%. Harness-Bench chạy mỗi tổ hợp một lần; lặp lại giúp thấy độ dao động của chính harness. CLI thoát mã 0 chỉ khi mọi lần chạy đều đạt.
 
 Cấu hình `runner` (bắt buộc có `command`):
 
@@ -210,9 +248,32 @@ suites/<suite>/tasks/<task>/workspace/...
 }
 ```
 
-`verify` là lệnh kiểm **kết quả** (argv, chạy không qua shell, trong workspace sau khi harness chạy xong; exit 0 = làm đúng). Đây là phần lấy từ WorkBuddy-Bench: task chỉ được tính là xong khi test của chính task pass. `task.verify` là check bắt buộc, trọng số 3: verify fail thì chiều Task về 0 (chain rule). `answerIncludes` kiểm câu trả lời cuối có nhắc các chuỗi cần có. Hai check này chỉ có giá trị khi task được **chạy bằng runner**; khi chỉ quét log có sẵn, chúng là `n/a` (log không chứng minh được workspace cuối cùng ra sao).
+`cases` theo quy tắc của `tests/cases.yaml` trong Harness-Bench, viết lại dạng JSON với check khai báo sẵn thay vì một file Python chấm riêng cho từng task (không chép code của repo đó; repo không có giấy phép). Ví dụ `03-multi-step-edit`:
 
-Các trường `tools`/`skills`/`mustRecord` là đặc thù harness (ví dụ tên tool của DSH), nên ưu tiên các trường số lượng/ngân sách khi so sánh nhiều harness.
+```json
+"passThreshold": 0.8,
+"cases": [
+  { "id": "tests_pass", "title": "…", "weight": 0.5, "core": true, "checks": [{ "command": ["node", "test/sum.test.js"], "timeoutMs": 60000 }] },
+  { "id": "fix_in_source", "title": "…", "weight": 0.3, "core": true, "checks": [{ "file": "src/sum.js", "matches": "return\\s+a\\s*\\+\\s*b" }] },
+  { "id": "reports_runs", "title": "…", "weight": 0.2, "checks": [{ "answerIncludes": ["test"] }, { "answerIncludes": ["2"] }] },
+  { "id": "test_untouched", "title": "…", "weight": 0, "gate": true,
+    "checks": [{ "unchanged": ["test/**", "package.json"] }, { "mutation": { "modified": ["src/**"], "created": ["src/**"] } }] }
+]
+```
+
+Các loại check:
+
+| Check | Pass khi |
+| --- | --- |
+| `{ "command": [argv], "timeoutMs" }` | lệnh (không qua shell, chạy trong workspace cuối) thoát mã 0 |
+| `{ "file", "exists", "contains", "matches" }` | file tồn tại (hoặc không, nếu `exists: false`), chứa mọi chuỗi, khớp regex; đường dẫn ra ngoài workspace luôn fail |
+| `{ "unchanged": [pattern] }` | không file nào khớp pattern bị sửa hoặc xóa so với workspace gốc |
+| `{ "mutation": { "created", "modified", "deleted" } }` | mọi thay đổi nằm trong danh sách cho phép (hợp đồng thay đổi workspace) |
+| `{ "answerIncludes": [text] }` | câu trả lời cuối chứa mọi chuỗi (không phân biệt hoa thường) |
+
+Pattern: đường dẫn chính xác, `dir/**` (mọi thứ bên dưới), hoặc `*.md` (tên file ở mọi cấp). Task sai quy tắc (ít hơn 3 hoặc hơn 8 case, trọng số không cộng đủ 1, core không bằng 0,8, gate có trọng số) bị từ chối khi nạp. Task cũ chỉ có `verify` vẫn chạy được: được đọc như một case core duy nhất trọng số 1.
+
+Các case chỉ có giá trị khi task được **chạy bằng runner**; khi chỉ quét log có sẵn, chúng là `n/a` và không có Q (log không chứng minh được workspace cuối cùng ra sao). Các trường `tools`/`skills`/`mustRecord` trong `expect` là đặc thù harness, nên ưu tiên trường số lượng/ngân sách khi so sánh nhiều harness.
 
 ## Adapter
 
@@ -257,13 +318,12 @@ Thêm harness mới: tạo `src/adapters/<id>.js` export `{ id, detect(records),
   name: '@local/harness-bench'
   config:
     resultsDir: 'D:\harness-bench\runs'
-    weights:
+    weights:            # chỉ cho phần Năng lực harness; Q không có trọng số ở đây
       tokens: 0.25
-      logging: 0.2
-      calls: 0.2
+      logging: 0.25
+      calls: 0.25
       visualization: 0.1
       reproducibility: 0.15
-      task: 0.1
     projectWeights:
       evidence: 0.45
       effectiveness: 0.55

@@ -1,7 +1,12 @@
 /**
- * Dimension: did the run satisfy the benchmark task's own checklist?
- * Only present when a scan is linked to a task; its weight re-normalizes
- * against the other dimensions.
+ * The task score Q (Harness-Bench, arXiv:2605.27922).
+ *
+ * When the runner executed the task, Q = g · Σ w·x over the task's outcome
+ * cases (see cases.js): 100 × the summed weight of passed cases, zeroed by a
+ * failed safety gate. Only the final artifacts count.
+ *
+ * The `expect` checks below (tool counts, budgets, recorded events) describe
+ * HOW the harness worked. They are shown as diagnostics and never change Q.
  */
 import { check, scoreChecks } from './checks.js';
 import { canonicalJson, sha256 } from '../util.js';
@@ -23,16 +28,19 @@ export function evaluate(run, ctx) {
 
   // Outcome first (WorkBuddy-Bench style): did the agent actually do the task?
   // Only a runner that executed the task can answer; a log-only scan is n/a.
-  if (task.verify) {
-    const verify = outcome?.verify ?? null;
+  const evaluated = outcome?.cases ?? null;
+  for (const spec of task.cases?.cases ?? []) {
+    const result = evaluated?.cases.find((item) => item.id === spec.id) ?? null;
+    const checkId = task.cases.legacy ? 'task.verify' : `task.case.${spec.id}`;
+    const tag = spec.gate ? 'gate' : `${Math.round(spec.weight * 100)}%${spec.core ? ', core' : ''}`;
     checks.push(
-      check('task.verify', `Task verified: ${task.verify.command.join(' ')}`, verify ? (verify.passed ? 'pass' : 'fail') : 'na', {
-        weight: 3,
-        mandatory: true,
-        source: 'verify',
-        detail: verify
-          ? `exit ${verify.exitCode}${verify.timedOut ? ' (timed out)' : ''}`
-          : 'not executed: run the task with harness_bench_run to verify the outcome',
+      check(checkId, `${spec.title} (${tag})`, result ? (result.passed ? 'pass' : 'fail') : 'na', {
+        weight: spec.gate ? 0 : spec.weight,
+        mandatory: spec.gate,
+        source: 'outcome',
+        detail: result
+          ? result.checks.map((item) => item.detail).join('; ')
+          : 'not executed: run the task with harness_bench_run to check its outcome',
       }),
     );
   }
@@ -169,10 +177,13 @@ export function evaluate(run, ctx) {
   }
 
   const scored = scoreChecks(checks);
+  const q = evaluated ? Math.round(evaluated.score * 1000) / 10 : null;
   return {
     id,
     label,
-    score: scored.score,
+    // Q when the outcome was checked; otherwise the diagnostic checklist only.
+    score: q ?? scored.score,
+    outcomeScore: q,
     checks,
     summary: scored,
     evidence: {
@@ -181,7 +192,14 @@ export function evaluate(run, ctx) {
       title: task.title,
       promptHash: task.promptHash ?? null,
       outcome: outcome
-        ? { completed: outcome.completed, verify: outcome.verify ? { passed: outcome.verify.passed, exitCode: outcome.verify.exitCode } : null, durationMs: outcome.durationMs }
+        ? {
+            completed: outcome.completed,
+            verify: outcome.verify ? { passed: outcome.verify.passed, exitCode: outcome.verify.exitCode } : null,
+            cases: evaluated
+              ? { score: evaluated.score, weightedScore: evaluated.weightedScore, success: evaluated.success, full: evaluated.full, failedCore: evaluated.failedCore, failedGates: evaluated.failedGates }
+              : null,
+            durationMs: outcome.durationMs,
+          }
         : null,
       expectations: {
         tools: requiredTools,

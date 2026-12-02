@@ -1,4 +1,8 @@
-/** Dimension: how completely and efficiently a harness records token usage. */
+/**
+ * Capability dimension: does the harness record token usage completely?
+ * Efficiency (cache hit, tokens per step, context peak) is not graded here:
+ * it is reported as raw session figures (see metrics/session.js).
+ */
 import { check, scoreChecks } from './checks.js';
 import { num, ratio, round } from '../util.js';
 
@@ -6,7 +10,6 @@ export const id = 'tokens';
 export const label = 'Token accounting';
 
 export function evaluate(run, ctx) {
-  const thresholds = ctx.config.thresholds;
   const usage = run.totals.usage;
   const steps = run.steps;
   const calls = run.calls;
@@ -41,42 +44,10 @@ export function evaluate(run, ctx) {
   );
   checks.push(
     check(
-      'cache.effective',
-      `Prompt cache hit rate at or above ${Math.round(thresholds.cacheHitRate * 100)}%`,
-      cacheDenominator === 0 ? 'na' : cacheHitRate >= thresholds.cacheHitRate ? 'pass' : cacheHitRate >= thresholds.cacheHitRate / 2 ? 'warn' : 'fail',
-      { detail: cacheDenominator === 0 ? 'no prompt tokens to cache' : `${Math.round(cacheHitRate * 100)}% of prompt tokens came from cache` },
-    ),
-  );
-  checks.push(
-    check(
       'context.measured',
       'The model context window is recorded',
       Number.isFinite(contextWindow) ? 'pass' : 'fail',
       { detail: Number.isFinite(contextWindow) ? `${contextWindow} tokens advertised` : 'no context-window record' },
-    ),
-  );
-  checks.push(
-    check(
-      'context.pressure',
-      `Peak context stays under ${Math.round(thresholds.contextPressure * 100)}% of the window`,
-      pressure === null ? 'na' : pressure <= thresholds.contextPressure ? 'pass' : pressure <= thresholds.contextPressure + 0.1 ? 'warn' : 'fail',
-      { detail: pressure === null ? 'no window to compare' : `peak ${run.totals.peakContextTokens} of ${contextWindow} tokens (${Math.round(pressure * 100)}%)` },
-    ),
-  );
-  checks.push(
-    check(
-      'efficiency.tool-call',
-      `Tokens per tool call under ${thresholds.tokensPerToolCall.toLocaleString('en-US')}`,
-      calls.length < 3 ? 'na' : tokensPerToolCall <= thresholds.tokensPerToolCall ? 'pass' : tokensPerToolCall <= thresholds.tokensPerToolCall * 1.5 ? 'warn' : 'fail',
-      { detail: calls.length < 3 ? 'fewer than 3 tool calls' : `${Math.round(tokensPerToolCall)} tokens per call` },
-    ),
-  );
-  checks.push(
-    check(
-      'efficiency.step',
-      `Tokens per step under ${thresholds.tokensPerStep.toLocaleString('en-US')}`,
-      steps.length < 3 ? 'na' : tokensPerStep <= thresholds.tokensPerStep ? 'pass' : tokensPerStep <= thresholds.tokensPerStep * 1.5 ? 'warn' : 'fail',
-      { detail: steps.length < 3 ? 'fewer than 3 steps' : `${Math.round(tokensPerStep)} tokens per step` },
     ),
   );
   checks.push(

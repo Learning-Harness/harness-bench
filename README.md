@@ -86,7 +86,13 @@ runs/latest.json             run mới nhất (panel đọc file này qua route)
 
 ## Điểm số
 
-Chế độ **Live** và **Run** dùng chung pipeline: 6 chiều, trọng số mặc định: calls 22%, tokens 20%, logging 18%, task 15%, reproducibility 15%, visualization 10%. Mỗi chiều gồm các check có trọng số; **check bắt buộc fail ⇒ chiều đó 0 điểm** (chain rule). Chi tiết công thức, ý nghĩa từng check và cách khai báo UI nằm ở [`docs/DETAIL.md`](packages/harness-bench/docs/DETAIL.md).
+Chế độ **Live** và **Run** dùng chung pipeline và tách ba phần, theo [Harness-Bench](https://arxiv.org/abs/2605.27922):
+
+- **Điểm task Q** chỉ có khi task được chạy bằng runner: `Q = g · Σ w·x` trên 3–8 case của task, mỗi case chỉ được tính khi mọi check pass, gate an toàn fail thì Q = 0. Chạy lặp hoặc leaderboard báo thêm Mean Q, R0.8 và R1 kèm khoảng tin cậy bootstrap 95%.
+- **Số liệu phiên** (lượt lỗi, tool lỗi, token mới, cache hit, context đỉnh, chi phí) là số thô. Phiên chat thường **không được chấm điểm**, chỉ có số liệu.
+- **Năng lực harness**: checklist 5 chiều về những gì log ghi lại (tokens 25%, logging 25%, calls 25%, reproducibility 15%, visualization 10%; check bắt buộc fail thì chiều đó bằng 0). Phần này dùng để so harness, không để chấm phiên.
+
+Chi tiết nằm ở [`docs/DETAIL.md`](packages/harness-bench/docs/DETAIL.md).
 
 Chế độ **Project**: 2 trục, mặc định Evidence 45% / Effectiveness 55%. Evidence chấm 6 thành phần (Rules, Skills, Agents, Hooks, Workflows, Context); Evidence loại stub, bản sao, và rules/hook/CI trỏ tới script hoặc đường dẫn không tồn tại. Effectiveness chấm 5 nhóm (Consistency, Error prevention, Repeatability, Automation, Evolution từ lịch sử git) và chỉ cho điểm khi gate được CI hoặc hook **thực thi**. Đây là proxy kiểm toán được, không phải thí nghiệm có đối chứng.
 

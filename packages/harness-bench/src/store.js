@@ -9,6 +9,7 @@
  *   runs/<runId>/report.md          rendered report
  */
 import fs from 'node:fs';
+import { aggregateRuns } from './stats.js';
 import path from 'node:path';
 import { readJson, writeJson } from './util.js';
 
@@ -78,19 +79,35 @@ export class Store {
         model: entry.model,
         runs: 0,
         compositeSum: 0,
+        scored: 0,
+        samples: [],
+        atLeast80: 0,
+        full: 0,
+        capabilitySum: 0,
+        capabilityRuns: 0,
         dimensions: {},
         dimensionCounts: {},
         lastAt: entry.at,
         best: null,
       };
       group.runs += 1;
-      group.compositeSum += entry.composite ?? 0;
+      if (Number.isFinite(entry.composite)) {
+        group.scored += 1;
+        group.compositeSum += entry.composite;
+        group.samples.push({ score: entry.composite, full: entry.full === true });
+        if (entry.composite >= 80) group.atLeast80 += 1;
+        if (entry.full === true) group.full += 1;
+      }
+      if (Number.isFinite(entry.capability)) {
+        group.capabilitySum += entry.capability;
+        group.capabilityRuns += 1;
+      }
       for (const [id, score] of Object.entries(entry.dimensions ?? {})) {
         if (!Number.isFinite(score)) continue;
         group.dimensions[id] = (group.dimensions[id] ?? 0) + score;
         group.dimensionCounts[id] = (group.dimensionCounts[id] ?? 0) + 1;
       }
-      if (!group.best || (entry.composite ?? 0) > group.best.composite) {
+      if (Number.isFinite(entry.composite) && (!group.best || entry.composite > group.best.composite)) {
         group.best = { runId: entry.runId, composite: entry.composite, grade: entry.grade };
       }
       if (entry.at > group.lastAt) group.lastAt = entry.at;
@@ -109,13 +126,19 @@ export class Store {
           version: group.version,
           model: group.model,
           runs: group.runs,
-          composite: Math.round((group.compositeSum / group.runs) * 10) / 10,
+          // Harness-Bench aggregates: mean Q, R0.8 (share of runs >= 0.8), R1 (share fully passed).
+          composite: group.scored > 0 ? Math.round((group.compositeSum / group.scored) * 10) / 10 : null,
+          scoredRuns: group.scored,
+          ci: aggregateRuns(group.samples).ci,
+          r08: group.scored > 0 ? Math.round((group.atLeast80 / group.scored) * 1000) / 10 : null,
+          r1: group.scored > 0 ? Math.round((group.full / group.scored) * 1000) / 10 : null,
+          capability: group.capabilityRuns > 0 ? Math.round((group.capabilitySum / group.capabilityRuns) * 10) / 10 : null,
           dimensions,
           best: group.best,
           lastAt: group.lastAt,
         };
       })
-      .sort((a, b) => a.mode.localeCompare(b.mode) || String(a.task ?? '~').localeCompare(String(b.task ?? '~')) || b.composite - a.composite);
+      .sort((a, b) => a.mode.localeCompare(b.mode) || String(a.task ?? '~').localeCompare(String(b.task ?? '~')) || (b.composite ?? -1) - (a.composite ?? -1));
   }
 }
 
@@ -132,8 +155,10 @@ export function summarize(scorecard) {
     version: scorecard.harness?.version ?? null,
     model: scorecard.harness?.model ?? null,
     task: scorecard.task ? `${scorecard.task.suite}/${scorecard.task.id}` : null,
-    composite: scorecard.composite?.score ?? 0,
-    grade: scorecard.composite?.grade ?? 'F',
+    composite: Number.isFinite(scorecard.composite?.score) ? scorecard.composite.score : null,
+    grade: scorecard.composite?.grade ?? null,
+    capability: Number.isFinite(scorecard.capability?.score) ? scorecard.capability.score : null,
+    full: scorecard.composite?.full === true,
     dimensions,
   };
 }

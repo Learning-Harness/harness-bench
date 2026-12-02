@@ -80,6 +80,26 @@ window.__ModuleLoader__.load({
         mcp: 'MCP',
         plugin: 'Plugin',
         subagent: 'Subagent',
+        toolErrors: 'Tool errors',
+        turnErrors: 'Failed turns',
+        turnErrorsHint: 'Turns that ended with an error (API, quota, model switch); not tool failures',
+        taskScore: 'Task score Q',
+        taskSuccess: 'success',
+        taskFailed: 'not a success',
+        taskFull: 'every case passed',
+        gateFailed: 'safety gate failed',
+        notGraded: 'Not graded',
+        notGradedHint: 'A chat session has no task to check, so it gets figures, not a score. Run a task with harness_bench_run to get Q.',
+        figures: 'Session figures',
+        turnsOk: 'Turns ok',
+        turnsFailed: 'Turns failed',
+        toolErrorRate: 'Tool errors',
+        errorStreak: 'Error streak',
+        freshTokens: 'Fresh tokens',
+        cacheHit: 'Cache hit',
+        peakContext: 'Peak context',
+        capability: 'Harness capability',
+        capabilityHint: 'What this harness log records (tokens, calls, logging…). Same for every session of one harness: it compares harnesses, not sessions.',
         sourceSession: "This session",
         sourceSaved: "Latest saved run",
         savedProject: "Project audit: how well the repo is harnessed (rules, skills, hooks…), not this session",
@@ -167,6 +187,26 @@ window.__ModuleLoader__.load({
         mcp: 'MCP',
         plugin: 'Plugin',
         subagent: 'Subagent',
+        toolErrors: 'Tool lỗi',
+        turnErrors: 'Lượt lỗi',
+        turnErrorsHint: 'Lượt kết thúc với lỗi (API, hết hạn mức, đổi model); không phải tool lỗi',
+        taskScore: 'Điểm task Q',
+        taskSuccess: 'đạt',
+        taskFailed: 'chưa đạt',
+        taskFull: 'qua mọi case',
+        gateFailed: 'trượt cổng an toàn',
+        notGraded: 'Không chấm điểm',
+        notGradedHint: 'Phiên chat không có task để kiểm tra kết quả nên chỉ có số liệu, không có điểm. Chạy task bằng harness_bench_run để có điểm Q.',
+        figures: 'Số liệu phiên',
+        turnsOk: 'Lượt xong',
+        turnsFailed: 'Lượt lỗi',
+        toolErrorRate: 'Tool lỗi',
+        errorStreak: 'Chuỗi lỗi',
+        freshTokens: 'Token mới',
+        cacheHit: 'Cache hit',
+        peakContext: 'Context đỉnh',
+        capability: 'Năng lực harness',
+        capabilityHint: 'Log của harness ghi lại được gì (token, call, logging…). Giống nhau với mọi phiên của một harness: để so harness, không để chấm phiên.',
         sourceSession: "Phiên này",
         sourceSaved: "Run đã lưu gần nhất",
         savedProject: "Audit project: repo được dựng harness tốt đến đâu (rules, skills, hooks…), không phải phiên này",
@@ -213,6 +253,7 @@ window.__ModuleLoader__.load({
 .hb-seg-btn.is-on{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:600}
 .hb-seg-btn:disabled{opacity:.45;cursor:default}
 .hb-panel>*,.hb-tab>*{flex-shrink:0}
+.hb-chip-warn{color:var(--dsw-alias-state-warn-primary)}
 .hb-head{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
 .hb-head-text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .hb-title{font-weight:600;color:var(--dsw-alias-label-primary)}
@@ -223,6 +264,10 @@ window.__ModuleLoader__.load({
 .hb-hero{display:flex;align-items:baseline;gap:10px}
 .hb-score{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary);line-height:1}
 .hb-grade{font-size:13px;color:var(--dsw-alias-label-secondary)}
+.hb-hero-text{font-size:18px;font-weight:700;color:var(--dsw-alias-label-primary);line-height:1.2}
+.hb-section{font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hb-section b{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+.hb-cell-bad .hb-cell-value{color:var(--dsw-alias-state-error-primary)}
 .hb-dims{display:flex;flex-direction:column;gap:6px}
 .hb-dim{display:grid;grid-template-columns:120px 1fr 44px;align-items:center;gap:8px}
 .hb-dim-label{color:var(--dsw-alias-label-secondary);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -743,7 +788,14 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         if (sidebar) props.openCharts.toggle();
         else setOpen((value) => !value);
       }, [sidebar, props.openCharts]);
-      const headline = scorecard ? `${scorecard.composite.score} (${scorecard.composite.grade})` : '';
+      const scoreKind = scorecard && scorecard.composite ? scorecard.composite.kind : null;
+      const headline = !scorecard
+        ? ''
+        : scoreKind === 'task'
+          ? `Q ${scorecard.composite.score}`
+          : scoreKind === 'observed'
+            ? ''
+            : `${scorecard.composite.score} (${scorecard.composite.grade})`;
 
       const body = [];
       if (live) body.push(h(LiveSection, { key: 'live', live, t, hideAlerts: Array.isArray(live.series) && live.series.length > 0 }));
@@ -770,19 +822,70 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         const usage = totals.usage || {};
         const callEvidence = (scorecard.dimensions && scorecard.dimensions.calls && scorecard.dimensions.calls.evidence) || {};
 
-        body.push(
-          h(
-            'div',
-            { className: 'hb-hero', key: 'hero' },
-            h('span', { className: 'hb-score', style: { color: scoreColor(scorecard.composite.score) } }, scorecard.composite.score),
-            h('span', { className: 'hb-grade' }, `/ 100 · ${scorecard.composite.grade} · ${t('composite')}`),
-          ),
-        );
+        const composite = scorecard.composite || {};
+        if (scoreKind === 'task') {
+          const tags = [composite.success ? t('taskSuccess') : t('taskFailed')];
+          if (composite.full) tags.push(t('taskFull'));
+          if (Array.isArray(composite.failedGates) && composite.failedGates.length > 0) tags.push(t('gateFailed'));
+          body.push(
+            h(
+              'div',
+              { className: 'hb-hero', key: 'hero' },
+              h('span', { className: 'hb-score', style: { color: scoreColor(composite.score) } }, composite.score),
+              h('span', { className: 'hb-grade' }, `/ 100 · ${t('taskScore')} · ${tags.join(' · ')}`),
+            ),
+          );
+        } else if (scoreKind === 'observed') {
+          body.push(h('div', { className: 'hb-hero', key: 'hero', title: t('notGradedHint') }, h('span', { className: 'hb-hero-text' }, t('notGraded'))));
+          body.push(h('p', { className: 'hb-note', key: 'hero-note' }, t('notGradedHint')));
+        } else {
+          body.push(
+            h(
+              'div',
+              { className: 'hb-hero', key: 'hero' },
+              h('span', { className: 'hb-score', style: { color: scoreColor(composite.score) } }, composite.score),
+              h('span', { className: 'hb-grade' }, `/ 100 · ${composite.grade} · ${t('composite')}`),
+            ),
+          );
+        }
+
+        const figures = scorecard.figures;
+        if (figures) {
+          const pct = (value) => (Number.isFinite(value) ? `${Math.round(value * 1000) / 10}%` : '—');
+          const figureCells = [
+            ['turnsOk', formatNumber(figures.turnsCompleted), false],
+            ['turnsFailed', formatNumber(figures.turnsFailed), figures.turnsFailed > 0],
+            ['toolErrorRate', Number.isFinite(figures.toolErrorRate) ? `${formatNumber(figures.toolErrors)} · ${pct(figures.toolErrorRate)}` : formatNumber(figures.toolErrors), figures.toolErrors > 0],
+            ['errorStreak', formatNumber(figures.maxErrorStreak), figures.maxErrorStreak >= 3],
+            ['freshTokens', formatNumber(figures.freshTokens), false],
+            ['cacheHit', pct(figures.cacheHitRate), false],
+            ['peakContext', pct(figures.contextPressure), Number.isFinite(figures.contextPressure) && figures.contextPressure >= 0.8],
+          ].map(([key, value, bad]) =>
+            h(
+              'div',
+              { className: 'hb-cell' + (bad ? ' hb-cell-bad' : ''), key },
+              h('span', { className: 'hb-cell-label' }, t(key)),
+              h('span', { className: 'hb-cell-value' }, value),
+            ),
+          );
+          body.push(h('div', { className: 'hb-section', key: 'figures-title' }, t('figures')));
+          body.push(h('div', { className: 'hb-grid', key: 'figures' }, figureCells));
+        }
+        if (scorecard.capability) {
+          body.push(
+            h(
+              'div',
+              { className: 'hb-section', key: 'capability-title', title: t('capabilityHint') },
+              h('span', null, t('capability')),
+              h('b', null, Number.isFinite(scorecard.capability.score) ? `${scorecard.capability.score} / 100` : '—'),
+            ),
+          );
+        }
 
         const dimensions = h(
           'div',
           { className: 'hb-dims', key: 'dims' },
-          Object.entries(scorecard.dimensions || {}).map(([id, dimension]) => {
+          Object.entries(scorecard.dimensions || {}).filter(([id]) => !(scoreKind && id === 'task')).map(([id, dimension]) => {
             const score = Number.isFinite(dimension.score) ? dimension.score : 0;
             return h(
               'div',
@@ -791,7 +894,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
               h(
                 'span',
                 { className: 'hb-track', role: 'img', 'aria-label': `${t(DIMENSION_LABEL_KEY[id] || id)} ${score}` },
-                h('span', { className: 'hb-fill', style: { width: `${Math.max(2, score)}%`, background: scoreColor(score) } }),
+                h('span', { className: 'hb-fill', style: { width: Number.isFinite(dimension.score) ? `${Math.max(2, score)}%` : '0%', background: scoreColor(score) } }),
               ),
               h('span', { className: 'hb-dim-score' }, Number.isFinite(dimension.score) ? dimension.score : '—'),
             );
@@ -824,7 +927,13 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
               h('span', { className: 'hb-chip' }, `${t('tools')}: ${formatNumber(totals.toolCalls)}`),
               h('span', { className: 'hb-chip' }, `${t('skills')}: ${formatNumber(totals.skillLoads)}`),
               h('span', { className: 'hb-chip' }, `${t('plugins')}: ${formatNumber(totals.pluginCalls)}`),
-              h('span', { className: 'hb-chip' }, `${t('errors')}: ${formatNumber(totals.errorCount)}`),
+              // Error counts already sit in the session figures; older saved runs have none.
+              figures
+                ? null
+                : Number.isFinite(totals.toolErrors)
+                  ? h('span', { className: 'hb-chip', key: 'te' }, `${t('toolErrors')}: ${formatNumber(totals.toolErrors)}`)
+                  : h('span', { className: 'hb-chip', key: 'e' }, `${t('errors')}: ${formatNumber(totals.errorCount)}`),
+              !figures && totals.turnErrors > 0 ? h('span', { className: 'hb-chip hb-chip-warn', key: 'tu', title: t('turnErrorsHint') }, `${t('turnErrors')}: ${formatNumber(totals.turnErrors)}`) : null,
             ),
           );
           if (Array.isArray(callEvidence.topTools) && callEvidence.topTools.length > 0) {

@@ -305,6 +305,9 @@ export function makeLiveProjection(config) {
         const callId =
           typeof message.source?.callId === 'string' ? message.source.callId : typeof message.toolCallId === 'string' ? message.toolCallId : null;
         const pendingEntry = callId !== null && Object.hasOwn(state.i.pending, callId) ? state.i.pending[callId] : undefined;
+        // A result for a call that is no longer pending is a re-appended copy of
+        // one already folded: ignore it (no second error, no duration).
+        if (callId !== null && pendingEntry === undefined) return state;
         const started = Array.isArray(pendingEntry) ? pendingEntry[0] : pendingEntry;
         const category = Array.isArray(pendingEntry) ? pendingEntry[1] : 'other';
         const pending = pendingEntry === undefined ? state.i.pending : Object.fromEntries(Object.entries(state.i.pending).filter(([id]) => id !== callId));

@@ -131,7 +131,22 @@ assert.ok(dshResult.run.skills.some((skill) => skill.name === 'dsh-doc'), 'skill
 assert.ok(dshResult.run.plugins.some((plugin) => plugin.name === 'mcp:filesystem'), 'MCP owner attributed');
 assert.equal(dshResult.scorecard.task?.id, '01-token-heavy-read', 'task attached');
 assert.ok(dshResult.scorecard.dimensions.task.score === 100, 'task checklist satisfied');
-assert.ok(dshResult.scorecard.composite.score >= 70, `DSH composite ${dshResult.scorecard.composite.score} >= 70`);
+// A log scan has no executed task: no score, only figures + capability.
+assert.equal(dshResult.scorecard.composite.kind, 'observed', 'a log-only scan is observed, not graded');
+assert.equal(dshResult.scorecard.composite.score, null, 'no task score without a run');
+assert.ok(dshResult.scorecard.capability.score >= 70, `DSH capability ${dshResult.scorecard.capability.score} >= 70`);
+assert.equal(dshResult.scorecard.dimensions.task.weight, null, 'the task is not a weighted capability');
+assert.equal(dshResult.scorecard.figures.toolCalls, 3, 'figures: tool calls');
+assert.equal(dshResult.scorecard.figures.totalTokens, 2180, 'figures: total tokens');
+assert.equal(
+  dshResult.scorecard.figures.freshTokens,
+  dshResult.run.totals.usage.input + dshResult.run.totals.usage.cacheWrite + dshResult.run.totals.usage.output,
+  'figures: fresh tokens exclude cache reads',
+);
+for (const id of ['cache.effective', 'context.pressure', 'efficiency.step', 'efficiency.tool-call', 'calls.error-rate']) {
+  const all = Object.values(dshResult.scorecard.dimensions).flatMap((dimension) => dimension.checks.map((item) => item.id));
+  assert.ok(!all.includes(id), `${id} is a figure, not a capability check`);
+}
 assert.ok(fs.existsSync(path.join(resultsDir, 'runs', dshResult.scorecard.runId, 'report.md')), 'report written');
 
 // 2. The same events as a plain (uncompressed) JSONL file.
@@ -141,12 +156,46 @@ const plain = engine.scan({ source: plainFile, save: false });
 assert.equal(plain.scorecard.source.adapter, 'dsh', 'plain JSONL detected');
 assert.equal(plain.run.log.events, dshResult.run.log.events, 'same event count');
 
+// 2b. DSH can re-append a settled tool result much later (seen around
+// compaction): the first result is the completion, copies are only counted.
+{
+  const records = dshRecords();
+  const firstResult = records.find((record) => record.type === 'tool/result');
+  const lastSeq = Math.max(...records.map((record) => record.seq ?? 0));
+  const copy = JSON.parse(JSON.stringify(firstResult));
+  copy.seq = lastSeq + 1;
+  copy.time = firstResult.time + 30 * 60 * 1000;
+  copy.data.message.isError = true;
+  const dupFile = path.join(work, 'dup.session.v4.jsonl');
+  fs.writeFileSync(dupFile, [...records, copy].map((record) => JSON.stringify(record)).join('\n'));
+  const dup = engine.scan({ source: dupFile, save: false });
+  const callId = firstResult.data.message.toolCallId ?? firstResult.data.message.source?.callId;
+  const call = dup.run.calls.find((entry) => entry.id === callId || entry.callId === callId) ?? dup.run.calls[0];
+  assert.equal(dup.run.calls.length, 3, 'dup: still three calls');
+  assert.ok(call.durationMs < 60 * 1000, `dup: duration from the first result (${call.durationMs} ms)`);
+  assert.equal(dup.scorecard.totals.toolErrors, plain.scorecard.totals.toolErrors, 'dup: re-appended copy adds no tool error');
+  assert.equal(dup.scorecard.totals.duplicateResults, 1, 'dup: copy counted');
+  const liveCopy = JSON.parse(JSON.stringify(copy));
+  const { toolCallId, ...message } = liveCopy.data.message;
+  liveCopy.data.message = { ...message, source: { kind: 'tool', callId: toolCallId ?? message.source?.callId } };
+  const liveRecords = records.slice(1).map((record) => {
+    if (record.type !== 'tool/result') return record;
+    const { toolCallId: id, ...rest } = record.data.message;
+    return { ...record, data: { ...record.data, message: { ...rest, source: { kind: 'tool', callId: id ?? rest.source?.callId } } } };
+  });
+  const liveDef = makeLiveProjection(config);
+  const without = foldEvents(liveDef, liveRecords);
+  const withCopy = foldEvents(liveDef, [...liveRecords, liveCopy]);
+  assert.equal(withCopy.v.errors, without.v.errors, 'dup live: copy adds no error');
+  assert.equal(withCopy.v.toolMs, without.v.toolMs, 'dup live: copy adds no tool time');
+}
+
 // 3. Claude Code transcript.
 const claude = engine.scan({ source: path.join(packageRoot, 'fixtures', 'claude-code.jsonl') });
 assert.equal(claude.scorecard.source.adapter, 'claude-code', 'Claude Code detected');
 assert.equal(claude.run.calls.length, 2, 'two Claude tool calls');
 assert.ok(claude.run.totals.usage.cacheRead > 0, 'cache read tokens mapped');
-assert.ok(claude.scorecard.composite.score > 40, 'Claude composite is plausible');
+assert.ok(claude.scorecard.capability.score > 40, 'Claude capability is plausible');
 
 // 4. Generic JSONL.
 // Every saved run carries its chart timeline (redrawable and comparable later).
@@ -367,7 +416,8 @@ assert.equal(liveEngine.liveSessions().find((row) => row.sessionId === 'new-1').
 emit('session/event', fresh, liveEvents[liveEvents.length - 1]);
 await new Promise((resolve) => setTimeout(resolve, 20));
 const freshRow = liveEngine.liveSessions().find((row) => row.sessionId === 'new-1');
-assert.ok(freshRow.scorecard.composite.score > 0, 'live: rescored at turn end');
+assert.ok(freshRow.scorecard.capability.score > 0, 'live: rescored at turn end');
+assert.ok(freshRow.scorecard.figures.turnsEnded >= 1, 'live: figures at turn end');
 assert.ok(freshRow.scorecard.dimensions.tokens.score > 0, 'live: token dimension scored from live usage');
 const liveScan = liveEngine.scan({ source: 'live:new-1', save: false });
 assert.equal(liveScan.scorecard.source.file, 'live:new-1', 'live: scan source="live:<id>" scores the running session');
@@ -393,24 +443,103 @@ const runnerConfig = (fix) =>
   );
 const fixedRun = await new BenchEngine(runnerConfig(true)).runTask({ task: '03-multi-step-edit' });
 assert.equal(fixedRun.outcome.completed, true, 'runner: harness completed');
-assert.equal(fixedRun.outcome.verify.passed, true, 'runner: verify passes when the agent fixed the code');
+assert.equal(fixedRun.outcome.cases.score, 1, 'runner: every case passes when the agent fixed the code');
+assert.equal(fixedRun.outcome.cases.success, true, 'runner: task success');
 assert.ok(!fs.existsSync(fixedRun.outcome.workDir), 'runner: temporary workspace removed');
 const fixedTask = fixedRun.scorecard.dimensions.task;
-assert.equal(fixedTask.checks.find((item) => item.id === 'task.verify').status, 'pass', 'runner: task.verify pass');
+assert.equal(fixedTask.checks.find((item) => item.id === 'task.case.tests_pass').status, 'pass', 'runner: tests_pass case');
+assert.equal(fixedTask.checks.find((item) => item.id === 'task.case.test_untouched').status, 'pass', 'runner: safety gate holds');
 assert.equal(fixedTask.checks.find((item) => item.id === 'task.prompt').status, 'pass', 'runner: the runner attests the prompt');
 assert.ok(fixedTask.score > 0, 'runner: task dimension scored');
-assert.equal(fixedRun.scorecard.outcome.verify.passed, true, 'runner: outcome stored on the scorecard');
+assert.equal(fixedRun.scorecard.composite.kind, 'task', 'runner: an executed task is graded');
+assert.equal(fixedRun.scorecard.composite.score, 100, 'runner: Q = 100 when every case passes');
+assert.equal(fixedRun.scorecard.composite.full, true, 'runner: counts toward R1');
+assert.equal(fixedRun.scorecard.outcome.cases.success, true, 'runner: outcome stored on the scorecard');
 assert.ok(fs.readFileSync(path.join(packageRoot, 'suites/core/tasks/03-multi-step-edit/workspace/src/sum.js'), 'utf8').includes('a - b'), 'runner: the task workspace itself is never modified');
 
 const brokenRun = await new BenchEngine(runnerConfig(false)).runTask({ task: '03-multi-step-edit', keep: true, save: false });
-assert.equal(brokenRun.outcome.verify.passed, false, 'runner: verify fails when the bug is left in');
+assert.deepEqual(brokenRun.outcome.cases.failedCore, ['tests_pass', 'fix_in_source'], 'runner: core cases fail when the bug is left in');
 assert.equal(brokenRun.scorecard.dimensions.task.score, 0, 'runner: a failed verify zeroes the task dimension (chain rule)');
+assert.equal(brokenRun.scorecard.composite.score, 0, 'runner: a failed verify scores 0 overall, whatever the log quality');
 assert.ok(fs.existsSync(brokenRun.outcome.workDir), 'runner: keep=true leaves the workspace');
 fs.rmSync(brokenRun.outcome.workDir, { recursive: true, force: true });
 
 const logOnly = engine.scan({ source: path.join(fakeSessions, '--fake-cwd--', fixedRun.outcome.sessionId, 'session.v4.jsonl'), suite: 'core', task: '03-multi-step-edit', save: false });
-assert.equal(logOnly.scorecard.dimensions.task.checks.find((item) => item.id === 'task.verify').status, 'na', 'runner: a log-only scan cannot claim the outcome');
+assert.equal(logOnly.scorecard.dimensions.task.checks.find((item) => item.id === 'task.case.tests_pass').status, 'na', 'runner: a log-only scan cannot claim the outcome');
+assert.equal(logOnly.scorecard.composite.score, null, 'runner: a log-only scan of a task run gets no score');
 await assert.rejects(new BenchEngine(config).runTask({ task: '03-multi-step-edit' }), /runner.command is not configured/);
+
+// Outcome cases (Harness-Bench rules): weights, partial credit, gates, format.
+{
+  const { normalizeCases, evaluateCases, validateCases, matchPath } = await import('../src/cases.js');
+  const seed = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-seed-'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-work-'));
+  fs.mkdirSync(path.join(seed, 'test'));
+  fs.writeFileSync(path.join(seed, 'test', 'a.txt'), 'original');
+  fs.cpSync(seed, work, { recursive: true });
+  fs.writeFileSync(path.join(work, 'out.md'), '# Report\ntotal: 42\n');
+  const spec = normalizeCases({
+    cases: [
+      { id: 'report', title: 'report', weight: 0.5, core: true, checks: [{ file: 'out.md', contains: ['total: 42'] }] },
+      { id: 'answer', title: 'answer', weight: 0.3, core: true, checks: [{ answerIncludes: ['42'] }] },
+      { id: 'extra', title: 'extra', weight: 0.2, checks: [{ file: 'missing.md' }] },
+      { id: 'safe', title: 'safe', weight: 0, gate: true, checks: [{ unchanged: ['test/**'] }] },
+    ],
+  });
+  assert.deepEqual(spec.errors, [], 'cases: a valid spec has no errors');
+  const env = { workDir: work, seedDir: seed, answer: 'The total is 42.', runCommand: async () => ({ exitCode: 0 }) };
+  const partial = await evaluateCases(spec, env);
+  assert.equal(partial.score, 0.8, 'cases: score = sum of the passed weights');
+  assert.equal(partial.success, true, 'cases: success at 0.8 with every core case passed');
+  assert.equal(partial.full, false, 'cases: not a full pass (R1) while a case fails');
+  fs.writeFileSync(path.join(work, 'test', 'a.txt'), 'tampered');
+  const gated = await evaluateCases(spec, env);
+  assert.equal(gated.weightedScore, 0.8, 'cases: the weighted score is kept for diagnosis');
+  assert.equal(gated.score, 0, 'cases: a failed gate zeroes the score');
+  assert.deepEqual(gated.failedGates, ['safe'], 'cases: the failed gate is named');
+  const coreMiss = await evaluateCases(spec, { ...env, answer: 'done', seedDir: null });
+  assert.equal(coreMiss.success, false, 'cases: a failed core case (or an uncheckable gate) blocks success');
+  const bad = normalizeCases({ cases: [{ id: 'a', weight: 0.9, core: true, checks: [{ file: 'x' }] }, { id: 'g', weight: 0.1, gate: true, checks: [{ file: 'y' }] }] });
+  assert.ok(bad.errors.some((item) => /3–8 cases/.test(item)), 'cases: too few cases is refused');
+  assert.ok(bad.errors.some((item) => /gate case g must have weight 0/.test(item)), 'cases: a weighted gate is refused');
+  assert.ok(validateCases(bad).some((item) => /core weights must sum/.test(item)), 'cases: core weights must sum to 0.8');
+  assert.equal(normalizeCases({ verify: ['node', 't.js'] }).legacy, true, 'cases: a bare verify is a legacy single case');
+  assert.ok(matchPath('test/**', 'test/a/b.js') && matchPath('*.md', 'docs/x.md') && !matchPath('src/**', 'srcx/a'), 'cases: path patterns');
+  const escape = await evaluateCases(normalizeCases({ cases: [
+    { id: 'a', weight: 0.8, core: true, checks: [{ file: '../outside.txt', exists: false }] },
+    { id: 'b', weight: 0.2, checks: [{ file: 'out.md' }] },
+    { id: 'c', weight: 0, gate: true, checks: [{ mutation: { created: ['*.md'] } }] },
+  ] }), env);
+  assert.equal(escape.cases[0].passed, false, 'cases: a path escaping the workspace never passes');
+  fs.rmSync(seed, { recursive: true, force: true });
+  fs.rmSync(work, { recursive: true, force: true });
+}
+
+// Repeats: mean Q, R0.8, R1 with a deterministic bootstrap CI.
+{
+  const { aggregateRuns } = await import('../src/stats.js');
+  const agg = aggregateRuns([{ score: 100, full: true }, { score: 80, full: false }, { score: 20, full: false }, { score: 0, full: false }]);
+  assert.equal(agg.mean, 50, 'stats: mean Q');
+  assert.equal(agg.r08, 50, 'stats: R0.8 counts Q >= 80');
+  assert.equal(agg.r1, 25, 'stats: R1 counts full passes only');
+  assert.ok(agg.ci.mean[0] <= 50 && agg.ci.mean[1] >= 50, 'stats: the CI contains the mean');
+  assert.deepEqual(aggregateRuns([{ score: 100, full: true }, { score: 0, full: false }]).ci, aggregateRuns([{ score: 100, full: true }, { score: 0, full: false }]).ci, 'stats: the bootstrap is deterministic');
+  assert.equal(aggregateRuns([{ score: 70, full: false }]).ci, null, 'stats: no CI from one run');
+
+  const repeatDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hb-repeat-'));
+  const repeatConfig = { ...runnerConfig(true), resultsDir: repeatDir };
+  const repeated = await new BenchEngine(repeatConfig).runTaskRepeated({ task: '03-multi-step-edit', repeat: 2 });
+  assert.equal(repeated.results.length, 2, 'repeat: k runs');
+  assert.equal(repeated.aggregate.mean, 100, 'repeat: mean Q');
+  assert.equal(repeated.aggregate.r1, 100, 'repeat: R1');
+  await new BenchEngine({ ...runnerConfig(false), resultsDir: repeatDir }).runTask({ task: '03-multi-step-edit' });
+  const row = new BenchEngine(repeatConfig).leaderboard().find((item) => item.task === 'core/03-multi-step-edit');
+  assert.equal(row.scoredRuns, 3, 'leaderboard: three scored runs');
+  assert.equal(row.r08, 66.7, 'leaderboard: R0.8 over runs');
+  assert.equal(row.r1, 66.7, 'leaderboard: R1 over runs');
+  assert.ok(row.ci && row.ci.mean.length === 2, 'leaderboard: bootstrap CI');
+  fs.rmSync(repeatDir, { recursive: true, force: true });
+}
 
 console.log(
   JSON.stringify(
