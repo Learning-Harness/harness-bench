@@ -100,6 +100,9 @@ window.__ModuleLoader__.load({
         peakContext: 'Peak context',
         capability: 'Harness capability',
         capabilityHint: 'What this harness log records (tokens, calls, logging…). Same for every session of one harness: it compares harnesses, not sessions.',
+        capabilityNote: 'A property of the harness, not of this session.',
+        declared: 'declared, not scored',
+        gaps: 'Not recorded',
         sourceSession: "This session",
         sourceSaved: "Latest saved run",
         savedProject: "Project audit: how well the repo is harnessed (rules, skills, hooks…), not this session",
@@ -207,6 +210,9 @@ window.__ModuleLoader__.load({
         peakContext: 'Context đỉnh',
         capability: 'Năng lực harness',
         capabilityHint: 'Log của harness ghi lại được gì (token, call, logging…). Giống nhau với mọi phiên của một harness: để so harness, không để chấm phiên.',
+        capabilityNote: 'Đặc tính của harness, không phải của phiên này.',
+        declared: 'khai báo, không tính điểm',
+        gaps: 'Log chưa ghi',
         sourceSession: "Phiên này",
         sourceSaved: "Run đã lưu gần nhất",
         savedProject: "Audit project: repo được dựng harness tốt đến đâu (rules, skills, hooks…), không phải phiên này",
@@ -267,6 +273,15 @@ window.__ModuleLoader__.load({
 .hb-hero-text{font-size:18px;font-weight:700;color:var(--dsw-alias-label-primary);line-height:1.2}
 .hb-section{font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .hb-section b{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+.hb-cap{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:6px 8px}
+.hb-cap>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.hb-cap-head{display:inline-flex;width:calc(100% - 14px);justify-content:space-between;align-items:baseline;gap:8px}
+.hb-cap>summary::-webkit-details-marker{display:none}
+.hb-cap>summary::before{content:'▸';margin-right:4px}
+.hb-cap[open]>summary::before{content:'▾'}
+.hb-cap>summary b{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+.hb-cap-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.hb-gaps{margin:0;padding-left:16px;color:var(--dsw-alias-label-secondary);font-size:12px;display:flex;flex-direction:column;gap:2px}
 .hb-cell-bad .hb-cell-value{color:var(--dsw-alias-state-error-primary)}
 .hb-dims{display:flex;flex-direction:column;gap:6px}
 .hb-dim{display:grid;grid-template-columns:120px 1fr 44px;align-items:center;gap:8px}
@@ -871,16 +886,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           body.push(h('div', { className: 'hb-section', key: 'figures-title' }, t('figures')));
           body.push(h('div', { className: 'hb-grid', key: 'figures' }, figureCells));
         }
-        if (scorecard.capability) {
-          body.push(
-            h(
-              'div',
-              { className: 'hb-section', key: 'capability-title', title: t('capabilityHint') },
-              h('span', null, t('capability')),
-              h('b', null, Number.isFinite(scorecard.capability.score) ? `${scorecard.capability.score} / 100` : '—'),
-            ),
-          );
-        }
 
         const dimensions = h(
           'div',
@@ -896,10 +901,23 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
                 { className: 'hb-track', role: 'img', 'aria-label': `${t(DIMENSION_LABEL_KEY[id] || id)} ${score}` },
                 h('span', { className: 'hb-fill', style: { width: Number.isFinite(dimension.score) ? `${Math.max(2, score)}%` : '0%', background: scoreColor(score) } }),
               ),
-              h('span', { className: 'hb-dim-score' }, Number.isFinite(dimension.score) ? dimension.score : '—'),
+              h(
+                'span',
+                { className: 'hb-dim-score', title: scorecard.capability && !dimension.weight ? t('declared') : undefined },
+                Number.isFinite(dimension.score) ? (scorecard.capability && !dimension.weight ? '*' : '') + dimension.score : '—',
+              ),
             );
           }),
         );
+        // Failed or partial checks, from the compact live card (gaps) or a full saved card (checks).
+        const gapItems = [];
+        for (const [id, dimension] of Object.entries(scorecard.dimensions || {})) {
+          if (id === 'task' || !dimension.weight) continue;
+          const list = Array.isArray(dimension.gaps)
+            ? dimension.gaps
+            : (dimension.checks || []).filter((item) => item.status === 'fail' || item.status === 'warn');
+          for (const item of list) gapItems.push(h('li', { key: id + item.id, title: item.detail || '' }, item.label));
+        }
 
         const cells = [
           ['input', usage.input],
@@ -916,7 +934,30 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           ),
         );
 
-        body.push(dimensions);
+        if (scorecard.capability) {
+          body.push(
+            h(
+              'details',
+              { className: 'hb-cap', key: 'capability', title: t('capabilityHint') },
+              h(
+                'summary',
+                null,
+                h('span', { className: 'hb-cap-head' }, h('span', null, t('capability')),
+                h('b', null, Number.isFinite(scorecard.capability.score) ? `${scorecard.capability.score} / 100` : '—')),
+              ),
+              h(
+                'div',
+                { className: 'hb-cap-body' },
+                h('p', { className: 'hb-note' }, `${t('capabilityNote')} * = ${t('declared')}.`),
+                dimensions,
+                gapItems.length > 0 ? h('div', { className: 'hb-section' }, t('gaps')) : null,
+                gapItems.length > 0 ? h('ul', { className: 'hb-gaps' }, gapItems) : null,
+              ),
+            ),
+          );
+        } else {
+          body.push(dimensions);
+        }
         const isProject = scorecard.mode === 'project';
         if (!isProject) {
           body.push(h('div', { className: 'hb-grid', key: 'tokens' }, cells));

@@ -7,9 +7,6 @@ export const label = 'Reproducibility';
 export function evaluate(run) {
   const harness = run.harness;
   const source = run.meta.source ?? {};
-  const stepsWithUsage = run.steps.filter(
-    (step) => (step.usage?.input ?? 0) + (step.usage?.output ?? 0) + (step.usage?.cacheRead ?? 0) + (step.usage?.cacheWrite ?? 0) > 0,
-  ).length;
 
   const checks = [];
   checks.push(
@@ -41,9 +38,21 @@ export function evaluate(run) {
       detail: run.startedAt ? `${new Date(run.startedAt).toISOString()} → ${new Date(run.endedAt).toISOString()}` : 'missing timestamps',
     }),
   );
+  // Re-running needs the request as sent, not just the model name.
+  const capture = run.capture;
   checks.push(
-    check('repro.usage-per-step', 'Per-step usage allows an independent re-costing', run.steps.length === 0 ? 'na' : stepsWithUsage === run.steps.length ? 'pass' : 'warn', {
-      detail: `${stepsWithUsage}/${run.steps.length} steps carry usage`,
+    check('repro.request-config', 'Request settings (max tokens, reasoning effort…) are recorded', !capture ? 'na' : capture.requestConfig > 0 ? 'pass' : 'fail', {
+      detail: !capture ? 'adapter cannot inspect requests' : `${capture.requestConfig} request headers with settings`,
+    }),
+  );
+  checks.push(
+    check('repro.tools-manifest', 'The tool list offered to the model is recorded', !capture ? 'na' : capture.toolsManifest > 0 ? 'pass' : 'fail', {
+      detail: !capture ? 'adapter cannot inspect requests' : `${capture.toolsManifest} tool manifests`,
+    }),
+  );
+  checks.push(
+    check('repro.system-prompt', 'The system prompt is recorded', !capture ? 'na' : capture.systemPrompt > 0 ? 'pass' : 'fail', {
+      detail: !capture ? 'adapter cannot inspect messages' : `${capture.systemPrompt} system messages`,
     }),
   );
   checks.push(

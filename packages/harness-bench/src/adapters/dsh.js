@@ -50,6 +50,21 @@ export function normalize(context) {
 
   const seqs = [];
   let timestamps = true;
+  const capture = {
+    usageReports: 0,
+    totalReported: 0,
+    totalConsistent: 0,
+    reasoningReported: 0,
+    reasoningBlocks: 0,
+    costReported: 0,
+    streamTimed: 0,
+    requestConfig: 0,
+    toolsManifest: 0,
+    systemPrompt: 0,
+    callTokens: 0,
+    turnErrors: 0,
+    turnErrorsAnnotated: 0,
+  };
 
   for (const event of events) {
     if (typeof event.seq === 'number') seqs.push(event.seq);
@@ -73,6 +88,8 @@ export function normalize(context) {
         if (data.reason?.kind === 'error') {
           run.log.errors += 1;
           run.log.turnErrors = (run.log.turnErrors ?? 0) + 1;
+          capture.turnErrors += 1;
+          if (data.reason.error?.code || data.reason.error?.message) capture.turnErrorsAnnotated += 1;
         }
         turns.set(turn, entry);
         break;
@@ -102,6 +119,8 @@ export function normalize(context) {
         const entry = steps.get(key) ?? { turn, step, at: null, provider: null, model: null, usage: emptyUsage(), durationMs: null, callIds: [] };
         entry.at = entry.at ?? at;
         const usage = usageFrom(data.usage);
+        noteUsage(capture, data.usage, data);
+        noteStream(capture, data.stream);
         if (Number.isFinite(data.usage?.totalTokens) || Number.isFinite(data.usage?.inputTokens)) {
           entry.usage = {
             input: (entry.usage.input ?? 0) + usage.input,
@@ -198,6 +217,15 @@ export function normalize(context) {
         if (isObject(data.meta) && hasDiffPayload(data.meta)) run.log.diffs += 1;
         break;
       }
+      case 'request/header': {
+        const head = isObject(data.header) ? data.header : {};
+        if (isObject(head.config)) capture.requestConfig += 1;
+        if (Array.isArray(head.tools) && head.tools.length > 0) capture.toolsManifest += 1;
+        break;
+      }
+      case 'system/message':
+        capture.systemPrompt += 1;
+        break;
       case 'user/message': {
         if (data.source?.kind === 'user') run.log.prompts += 1;
         break;
@@ -209,9 +237,12 @@ export function normalize(context) {
         break;
     }
     if (type.startsWith('compaction/')) run.log.compactions += 1;
-    if (type.startsWith('approval/')) run.log.approvals += 1;
+    // approval/policy is configuration, not an approval asked or decided.
+    if (type.startsWith('approval/') && type !== 'approval/policy') run.log.approvals += 1;
+    if (type === 'tool/result' && (isObject(data.usage) || Number.isFinite(data.meta?.tokens) || Number.isFinite(data.tokens))) capture.callTokens += 1;
   }
 
+  run.capture = capture;
   run.steps = [...steps.values()];
   run.calls = [...calls.values()];
   run.turns = [...turns.values()];
@@ -237,6 +268,30 @@ export function normalize(context) {
     `DSH log: ${events.length} events, ${run.calls.length} tool calls, ${run.steps.length} steps, ${run.log.badLines} unparsable lines`,
   );
   return finalizeRun(run);
+}
+
+const REASONING_KEYS = ['reasoning', 'reasoningTokens', 'reasoning_tokens', 'thinkingTokens'];
+const COST_KEYS = ['cost', 'costUsd', 'cost_usd', 'billedCost'];
+
+/** Which usage fields the harness actually reported (a missing key is not a zero). */
+function noteUsage(capture, usage, data) {
+  if (isObject(data) && COST_KEYS.some((key) => Number.isFinite(data[key]))) capture.costReported += 1;
+  if (!isObject(usage)) return;
+  capture.usageReports += 1;
+  if (REASONING_KEYS.some((key) => Number.isFinite(usage[key]))) capture.reasoningReported += 1;
+  if (COST_KEYS.some((key) => Number.isFinite(usage[key]))) capture.costReported += 1;
+  if (Number.isFinite(usage.totalTokens)) {
+    capture.totalReported += 1;
+    const parts = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'].reduce((sum, key) => sum + (Number.isFinite(usage[key]) ? usage[key] : 0), 0);
+    if (parts === usage.totalTokens) capture.totalConsistent += 1;
+  }
+}
+
+/** A stream with timestamped chunks lets time-to-first-token and decode speed be measured. */
+function noteStream(capture, stream) {
+  if (!Array.isArray(stream) || stream.length === 0) return;
+  if (stream.some((item) => isObject(item) && (Number.isFinite(item.time) || Number.isFinite(item.time0)))) capture.streamTimed += 1;
+  if (stream.some((item) => isObject(item) && item.chunk?.blockType === 'reasoning')) capture.reasoningBlocks += 1;
 }
 
 function mostCommon(counts) {

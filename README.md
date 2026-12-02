@@ -90,7 +90,7 @@ Chế độ **Live** và **Run** dùng chung pipeline và tách ba phần, theo 
 
 - **Điểm task Q** chỉ có khi task được chạy bằng runner: `Q = g · Σ w·x` trên 3–8 case của task, mỗi case chỉ được tính khi mọi check pass, gate an toàn fail thì Q = 0. Chạy lặp hoặc leaderboard báo thêm Mean Q, R0.8 và R1 kèm khoảng tin cậy bootstrap 95%.
 - **Số liệu phiên** (lượt lỗi, tool lỗi, token mới, cache hit, context đỉnh, chi phí) là số thô. Phiên chat thường **không được chấm điểm**, chỉ có số liệu.
-- **Năng lực harness**: checklist 5 chiều về những gì log ghi lại (tokens 25%, logging 25%, calls 25%, reproducibility 15%, visualization 10%; check bắt buộc fail thì chiều đó bằng 0). Phần này dùng để so harness, không để chấm phiên.
+- **Năng lực harness**: checklist về những gì log ghi lại, kiểm giá trị chứ không chỉ kiểm có trường (tokens 30%, logging 30%, calls 25%, reproducibility 15%; visualization chỉ là khai báo nên hiện ra nhưng không tính điểm; check bắt buộc fail thì chiều đó bằng 0). Phần này dùng để so harness, không để chấm phiên. Log DSH v4 hiện được 88,5.
 
 Chi tiết nằm ở [`docs/DETAIL.md`](packages/harness-bench/docs/DETAIL.md).
 

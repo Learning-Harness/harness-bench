@@ -515,6 +515,41 @@ await assert.rejects(new BenchEngine(config).runTask({ task: '03-multi-step-edit
   fs.rmSync(work, { recursive: true, force: true });
 }
 
+// Capability checks read what the log carries, not just whether a field exists.
+{
+  const ev = (seq, type, data) => ({ type, seq, time: 1000 + seq, data });
+  const records = [
+    { type: 'session', id: 'cap-1', version: 4, cwd: '/w' },
+    ev(0, 'approval/policy', { policy: 'never' }),
+    ev(1, 'request/context', { provider: 'p', model: 'm', contextWindow: 1000 }),
+    ev(2, 'request/header', { header: { config: { maxTokens: 10 }, tools: [{ name: 'read' }] } }),
+    ev(3, 'system/message', {}),
+    ev(4, 'turn/start', { turn: 1 }),
+    ev(5, 'user/message', { turn: 1, source: { kind: 'user' } }),
+    ev(6, 'step/start', { turn: 1, step: 1 }),
+    ev(7, 'assistant/message', {
+      turn: 1,
+      step: 1,
+      message: { role: 'assistant', source: { kind: 'model', provider: 'p', model: 'm' } },
+      usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 99 },
+      stream: [{ type: 'chunk', time: 1006, chunk: { type: 'block-start', blockType: 'reasoning' } }],
+    }),
+    ev(8, 'step/end', { turn: 1, step: 1 }),
+    ev(9, 'turn/end', { turn: 1, reason: { kind: 'error', error: { code: 'ACCOUNT_QUOTA' } } }),
+  ];
+  const card = engine.scoreRecords(records, { file: 'mem', sha256: 'x', bytes: 1, frames: 0, badLines: 0 }, { adapter: 'dsh', save: false }).scorecard;
+  const status = (dim, idOf) => card.dimensions[dim].checks.find((item) => item.id === idOf).status;
+  assert.equal(status('logging', 'log.approvals'), 'na', 'capability: an approval policy is not an approval');
+  assert.equal(status('tokens', 'usage.consistent'), 'fail', 'capability: a total that does not add up fails');
+  assert.equal(status('tokens', 'usage.reasoning'), 'fail', 'capability: reasoning folded into output fails');
+  assert.equal(status('tokens', 'cost.reported'), 'fail', 'capability: an estimate is not a logged cost');
+  assert.equal(status('logging', 'log.errors'), 'pass', 'capability: a failed turn with an error code is annotated');
+  assert.equal(status('logging', 'log.latency'), 'pass', 'capability: steps are timed');
+  assert.equal(status('logging', 'log.stream-timing'), 'pass', 'capability: stream chunks are timed');
+  assert.equal(status('reproducibility', 'repro.request-config'), 'pass', 'capability: request settings recorded');
+  assert.equal(card.dimensions.visualization.weight, null, 'capability: declared UI is shown, not scored');
+}
+
 // Repeats: mean Q, R0.8, R1 with a deterministic bootstrap CI.
 {
   const { aggregateRuns } = await import('../src/stats.js');

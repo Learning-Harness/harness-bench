@@ -98,11 +98,12 @@ export const DEFAULT_PRICES = {
  * is not weighted here: when a task is run, its score Q is the score.
  */
 export const DEFAULT_WEIGHTS = {
-  tokens: 0.25,
-  logging: 0.25,
+  tokens: 0.3,
+  logging: 0.3,
   calls: 0.25,
-  visualization: 0.1,
   reproducibility: 0.15,
+  // Declared in config, never observed in a log: shown, not scored.
+  visualization: 0,
 };
 
 /** Two-axis weights for a finished-project audit. */

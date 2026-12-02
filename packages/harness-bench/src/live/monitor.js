@@ -206,7 +206,14 @@ export class LiveMonitor {
 export function compactScorecard(scorecard) {
   const dimensions = {};
   for (const [id, dimension] of Object.entries(scorecard.dimensions ?? {})) {
-    dimensions[id] = { label: dimension.label, score: dimension.score, grade: dimension.grade, weight: dimension.weight };
+    dimensions[id] = {
+      label: dimension.label,
+      score: dimension.score,
+      grade: dimension.grade,
+      weight: dimension.weight,
+      // What the log lacks, so the panel can say why a dimension lost points.
+      gaps: (dimension.checks ?? []).filter((item) => item.status === 'fail' || item.status === 'warn').map((item) => ({ id: item.id, label: item.label, detail: item.detail ?? '' })),
+    };
   }
   return {
     runId: scorecard.runId,

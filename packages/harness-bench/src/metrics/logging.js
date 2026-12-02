@@ -1,5 +1,5 @@
 /** Dimension: what the harness writes down, and whether it is replay-grade. */
-import { check, scoreChecks, topEntries } from './checks.js';
+import { band, check, graded, scoreChecks, topEntries } from './checks.js';
 import { ratio } from '../util.js';
 
 export const id = 'logging';
@@ -16,6 +16,12 @@ export function evaluate(run) {
   const types = Object.keys(log.types);
   const hasType = (prefix) => types.some((type) => type.startsWith(prefix));
   const fsCalls = calls.filter((call) => FS_TOOLS.has(call.name)).length;
+  const capture = run.capture;
+  const turnErrors = capture?.turnErrors ?? 0;
+  const turnAnnotated = capture?.turnErrorsAnnotated ?? 0;
+  const failures = errorCalls.length + turnErrors;
+  const annotated = errorAnnotated + turnAnnotated;
+  const timedSteps = run.steps.filter((step) => Number.isFinite(step.durationMs)).length;
 
   const checks = [];
   checks.push(
@@ -50,8 +56,8 @@ export function evaluate(run) {
     }),
   );
   checks.push(
-    check('log.errors', 'Failed tool calls record a failure identity', errorCalls.length === 0 ? 'na' : errorAnnotated === errorCalls.length ? 'pass' : 'fail', {
-      detail: errorCalls.length === 0 ? 'no failed tool calls' : `${errorAnnotated}/${errorCalls.length} failures annotated`,
+    check('log.errors', 'Failed tool calls and failed turns record a failure identity', failures === 0 ? 'na' : annotated === failures ? 'pass' : 'fail', {
+      detail: failures === 0 ? 'no failures' : `${annotated}/${failures} failures annotated (${errorCalls.length} tool, ${turnErrors} turn)`,
     }),
   );
   checks.push(
@@ -65,13 +71,23 @@ export function evaluate(run) {
     }),
   );
   checks.push(
-    check('log.approvals', 'Approval asks and decisions are recorded', hasType('approval') ? 'pass' : log.approvals === 0 ? 'na' : 'fail', {
-      detail: `${log.approvals} approval events`,
+    check('log.approvals', 'Approval asks and decisions are recorded', log.approvals > 0 ? 'pass' : 'na', {
+      detail: log.approvals > 0 ? `${log.approvals} approval events` : 'no approval was asked in this run (a policy setting is not an approval)',
     }),
   );
   checks.push(
     check('log.diffs', 'File edits produce a durable diff', log.diffs > 0 ? 'pass' : fsCalls === 0 ? 'na' : 'fail', {
       detail: fsCalls === 0 ? 'no file-editing calls' : `${log.diffs} diff payloads for ${fsCalls} file calls`,
+    }),
+  );
+  checks.push(
+    graded('log.latency', 'Every model step records its start and end time', run.steps.length === 0 ? null : band(ratio(timedSteps, run.steps.length), 1, 0.5), {
+      detail: `${timedSteps}/${run.steps.length} steps timed`,
+    }),
+  );
+  checks.push(
+    check('log.stream-timing', 'Streamed output is timestamped (time to first token is measurable)', !capture || capture.usageReports === 0 ? 'na' : capture.streamTimed > 0 ? 'pass' : 'fail', {
+      detail: !capture ? 'adapter cannot inspect the stream' : `${capture.streamTimed}/${capture.usageReports} responses carry chunk times`,
     }),
   );
   checks.push(

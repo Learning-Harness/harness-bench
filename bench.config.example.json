@@ -2,11 +2,11 @@
   "resultsDir": "D:\\harness-bench\\runs",
   "routePath": "/harness-bench/api",
   "weights": {
-    "tokens": 0.25,
-    "logging": 0.25,
+    "tokens": 0.3,
+    "logging": 0.3,
     "calls": 0.25,
-    "visualization": 0.1,
-    "reproducibility": 0.15
+    "reproducibility": 0.15,
+    "visualization": 0
   },
   "projectWeights": {
     "evidence": 0.45,

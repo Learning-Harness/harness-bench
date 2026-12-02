@@ -45,6 +45,12 @@ export function emptyRun(harnessName = 'unknown') {
       badLines: 0,
     },
     ui: { declared: {}, inferred: {} },
+    /**
+     * Field-level evidence of what the log carries, filled by adapters that
+     * can tell "not recorded" from "zero". null = the adapter cannot say, and
+     * the checks that need it are n/a rather than failed.
+     */
+    capture: null,
     meta: { source: null, header: null, task: null, notes: [] },
     totals: {
       usage: emptyUsage(),

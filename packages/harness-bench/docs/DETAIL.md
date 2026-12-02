@@ -167,17 +167,21 @@ Khi chạy lặp (`repeat`) hoặc khi leaderboard gộp nhiều run cùng task,
 
 ### Năng lực harness
 
-Năm chiều cũ, giờ chỉ hỏi "log có ghi lại không", không hỏi "chạy có tốt không":
+Câu hỏi ở đây là "log có ghi lại không", không phải "phiên chạy có tốt không". Mỗi tiêu chí kiểm **giá trị**, không chỉ kiểm có trường đó hay không: tổng token phải khớp tổng các phần, một trường không có trong log khác với một trường bằng 0.
 
 | Chiều | Đo cái gì | Trọng số | Check bắt buộc |
 | --- | --- | ---: | --- |
-| `tokens` | Usage từng step, tách cache read/write, đo context, ước tính chi phí | 25% | usage từng step |
-| `logging` | Log có cấu trúc, timestamp, seq liền mạch, tool call ↔ result, lỗi, retry, compaction, approval, diff, prompt | 25% | có cấu trúc, timestamp, pairing, prompt |
+| `tokens` | Usage từng step (tính điểm theo tỉ lệ, step lỗi cũng tính), tách cache, tổng khớp các phần, token suy luận tách riêng, chi phí do harness ghi (không phải ước tính), token theo từng tool call, cửa sổ context | 30% | usage từng step |
+| `logging` | Log có cấu trúc, timestamp, seq liền mạch, tool call ↔ result, lỗi của tool **và** của lượt có mã lỗi, retry, compaction, approval thật (cấu hình policy không tính), diff, thời điểm bắt đầu/kết thúc step, thời gian từng chunk stream, prompt | 30% | có cấu trúc, timestamp, pairing, prompt |
 | `calls` | Tên tool, tham số, kết quả, độ trễ, quy kết nguồn, skill/MCP/plugin/subagent | 25% | có tên tool |
-| `visualization` | Có panel token/cost, card tool, diff, timeline, context meter, view compaction | 10% | không |
-| `reproducibility` | Tên + version harness, provider/model, cwd, sha256 nguồn, cửa sổ thời gian, liên kết task | 15% | harness + route |
+| `reproducibility` | Tên + version harness, provider/model, cwd, sha256 nguồn, cửa sổ thời gian, cấu hình request, danh sách tool gửi cho model, system prompt, liên kết task | 15% | harness + route |
+| `visualization` | Có panel token/cost, card tool, diff, timeline, context meter, view compaction | **0%** (chỉ hiện, đánh dấu `*`) | không |
 
-Các check hiệu suất cũ (cache hit, áp lực context, token mỗi step/tool call, tỉ lệ tool lỗi) đã chuyển sang `figures`. Với một định dạng log, điểm này gần như cố định, nên dùng nó để **so harness**, không để chấm phiên.
+`visualization` không tính điểm vì nó chỉ dựa vào khai báo trong config (`harnessUi`), plugin không nhìn thấy giao diện. Các tiêu chí cần đọc từng trường của log (tổng khớp, token suy luận, chi phí, token theo tool call, thời gian stream, cấu hình request…) là `n/a` với adapter không đọc được mức đó (hiện chỉ adapter DSH đọc được).
+
+Các check hiệu suất cũ (cache hit, áp lực context, token mỗi step/tool call, tỉ lệ tool lỗi) đã chuyển sang `figures`. Với một định dạng log, điểm này gần như cố định, nên dùng nó để **so harness**, không để chấm phiên. Trên panel, phần này nằm trong một mục gập lại, kèm danh sách những gì log chưa ghi.
+
+Với log DSH v4 (phiên 4695a464), điểm năng lực là **88,5**. Ba thứ DSH chưa ghi: token suy luận tách khỏi output, chi phí thực bị tính, và token theo từng tool call. Bản trước cho 99,2 vì tính cả 10 điểm visualization khai báo, đếm `approval/policy` như một lần xin duyệt, và không có ba tiêu chí trên.
 
 **Chain rule:** một chiều có check bắt buộc fail thì chiều đó bằng 0.
 
@@ -319,11 +323,11 @@ Thêm harness mới: tạo `src/adapters/<id>.js` export `{ id, detect(records),
   config:
     resultsDir: 'D:\harness-bench\runs'
     weights:            # chỉ cho phần Năng lực harness; Q không có trọng số ở đây
-      tokens: 0.25
-      logging: 0.25
+      tokens: 0.3
+      logging: 0.3
       calls: 0.25
-      visualization: 0.1
       reproducibility: 0.15
+      visualization: 0  # khai báo, không quan sát được
     projectWeights:
       evidence: 0.45
       effectiveness: 0.55
