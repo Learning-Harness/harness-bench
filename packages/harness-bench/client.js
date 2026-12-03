@@ -22,6 +22,7 @@ window.__ModuleLoader__.load({
 
     const STRINGS = {
       en: {
+        language: 'Language',
         open: 'Harness Bench',
         title: 'Harness Bench scorecard',
         refresh: 'Refresh',
@@ -160,6 +161,7 @@ window.__ModuleLoader__.load({
         bench: "Bench",
       },
       vi: {
+        language: 'Ngôn ngữ',
         open: 'Bench harness',
         title: 'Bảng điểm harness',
         refresh: 'Làm mới',
@@ -832,7 +834,16 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
     }
 
     function Panel(props) {
-      const t = props.t;
+      const [language, setLanguage] = useState(() => {
+        try {
+          const saved = window.localStorage.getItem('harness-bench-language');
+          if (saved === 'vi' || saved === 'en') return saved;
+        } catch {
+          /* storage may be unavailable */
+        }
+        return isVietnamese() ? 'vi' : 'en';
+      });
+      const t = (key) => STRINGS[language][key] ?? props.t(key);
       const inTab = props.mode === 'tab';
       // The dock opens a floating popup at the right edge; the right-sidebar
       // tab stays available from the sidebar's own tab menu.
@@ -1260,6 +1271,28 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         h(
           'div',
           { className: 'hb-actions' },
+          h(
+            'div',
+            { className: 'hb-segbar', role: 'group', 'aria-label': t('language') },
+            ...['vi', 'en'].map((code) => h(
+              'button',
+              {
+                key: code,
+                type: 'button',
+                className: `hb-seg-btn${language === code ? ' is-on' : ''}`,
+                'aria-pressed': language === code,
+                onClick: () => {
+                  setLanguage(code);
+                  try {
+                    window.localStorage.setItem('harness-bench-language', code);
+                  } catch {
+                    /* keep the selection for this panel session */
+                  }
+                },
+              },
+              code.toUpperCase(),
+            )),
+          ),
           h('button', { type: 'button', className: 'hb-icon', onClick: load, 'aria-label': t('refresh') }, t('refresh')),
           inTab ? null : h('button', { type: 'button', className: 'hb-icon', onClick: toggle, 'aria-label': t('close') }, '✕'),
         ),
