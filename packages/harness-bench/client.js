@@ -111,7 +111,7 @@ window.__ModuleLoader__.load({
         freshTokens: 'Fresh tokens',
         peakContext: 'Peak',
         capability: 'Harness capability',
-        capabilityHint: 'What this harness log records (tokens, calls, logging…). Same for every session of one harness: it compares harnesses, not sessions.',
+        capabilityHint: 'Harness log coverage: tokens, calls, events, and logging. This describes the log, not the task score.',
         capabilityNote: 'A property of the harness, not of this session.',
         declared: 'declared, not scored',
         gaps: 'Not recorded',
@@ -134,7 +134,7 @@ window.__ModuleLoader__.load({
         pluginUnused: 'Installed, never used',
         pluginNone: 'No plugin, skill or MCP tool was used.',
         harnessScore: 'Harness score',
-        harnessScoreHint: 'How well the harness (DSH + its plugins) ran in this session: are the plugins used, do they work, does the session run smoothly. Grades the harness, not the work. One session is a weak signal: compare on the Harnesses tab.',
+        harnessScoreHint: 'This score describes how the configured harness operated during the session; task outcome is shown separately.',
         hsAdoption: 'Plugin use',
         hsReliability: 'Reliability',
         hsEfficiency: 'Efficiency',
@@ -318,7 +318,7 @@ window.__ModuleLoader__.load({
         freshTokens: 'Token mới',
         peakContext: 'Đỉnh',
         capability: 'Năng lực harness',
-        capabilityHint: 'Log của harness ghi lại được gì (token, call, logging…). Giống nhau với mọi phiên của một harness: để so harness, không để chấm phiên.',
+        capabilityHint: 'Thông tin này mô tả log harness ghi nhận, không phải điểm riêng của task.',
         capabilityNote: 'Đặc tính của harness, không phải của phiên này.',
         declared: 'khai báo, không tính điểm',
         gaps: 'Log chưa ghi',
@@ -341,7 +341,7 @@ window.__ModuleLoader__.load({
         pluginUnused: 'Cài nhưng không dùng',
         pluginNone: 'Phiên này không dùng plugin, skill hay MCP nào.',
         harnessScore: 'Điểm harness',
-        harnessScoreHint: 'Bộ harness (DSH + plugin) vận hành thế nào trong phiên này: plugin có được dùng, có chạy ổn, phiên có trơn tru. Chấm harness, không chấm nội dung công việc. Một phiên chưa nói được nhiều: so sánh ở tab Các harness.',
+        harnessScoreHint: 'Điểm này mô tả cách harness hoạt động trong phiên; kết quả task được hiển thị riêng.',
         hsAdoption: 'Dùng plugin',
         hsReliability: 'Ổn định',
         hsEfficiency: 'Hiệu quả',
@@ -436,49 +436,6 @@ window.__ModuleLoader__.load({
         runViewTable: 'Xem bảng tiêu chí bên dưới.',
       },
     };
-
-    Object.assign(STRINGS.en, {
-      sourceCompare: 'Compare',
-      comparisonTitle: 'Task outcomes: with vs without harness',
-      comparisonEmpty: 'No comparison runs yet. Run the same task and model with comparisonId, once as control and once with the harness.',
-      comparisonWaiting: 'Waiting for the other arm',
-      comparisonNote: 'Only runs with the same comparison ID, task, prompt version and model are grouped. Resource averages use successful runs only.',
-      control: 'Without harness',
-      harnessArm: 'With harness',
-      runs: 'Runs',
-      passRate: 'Task success',
-      meanQ: 'Mean Q',
-      allPass: 'All rubric checks',
-      gateFailures: 'Safety / regression gates',
-      gateFailRuns: 'runs failed',
-      gateChecks: 'failed checks',
-      successTime: 'Avg time / successful run',
-      successTokens: 'Avg fresh / total tokens per success',
-      successCost: 'Avg estimated cost / successful run',
-      delta: 'Harness change',
-      pp: 'pp',
-    });
-    Object.assign(STRINGS.vi, {
-      sourceCompare: 'So s\u00e1nh',
-      comparisonTitle: 'K\u1ebft qu\u1ea3 task: c\u00f3 v\u00e0 kh\u00f4ng harness',
-      comparisonEmpty: 'Ch\u01b0a c\u00f3 l\u01b0\u1ee3t so s\u00e1nh. Ch\u1ea1y c\u00f9ng task v\u00e0 model v\u1edbi comparisonId: m\u1ed9t l\u01b0\u1ee3t control, m\u1ed9t l\u01b0\u1ee3t c\u00f3 harness.',
-      comparisonWaiting: '\u0110ang ch\u1edd l\u01b0\u1ee3t c\u00f2n l\u1ea1i',
-      comparisonNote: 'Ch\u1ec9 g\u1ed9p l\u01b0\u1ee3t c\u00f9ng comparison ID, task, phi\u00ean b\u1ea3n prompt v\u00e0 model. Trung b\u00ecnh t\u00e0i nguy\u00ean ch\u1ec9 t\u00ednh tr\u00ean l\u01b0\u1ee3t th\u00e0nh c\u00f4ng.',
-      control: 'Kh\u00f4ng harness',
-      harnessArm: 'C\u00f3 harness',
-      runs: 'L\u01b0\u1ee3t',
-      passRate: 'Task th\u00e0nh c\u00f4ng',
-      meanQ: 'Q trung b\u00ecnh',
-      allPass: 'Qua to\u00e0n b\u1ed9 rubric',
-      gateFailures: 'C\u1ed5ng an to\u00e0n / regression',
-      gateFailRuns: 'l\u01b0\u1ee3t tr\u01b0\u1ee3t',
-      gateChecks: 'check tr\u01b0\u1ee3t',
-      successTime: 'Th\u1eddi gian TB / l\u01b0\u1ee3t th\u00e0nh c\u00f4ng',
-      successTokens: 'Token m\u1edbi / t\u1ed5ng TB m\u1ed7i l\u01b0\u1ee3t th\u00e0nh c\u00f4ng',
-      successCost: 'Chi ph\u00ed TB / l\u01b0\u1ee3t th\u00e0nh c\u00f4ng',
-      delta: 'Ch\u00eanh l\u1ec7ch khi d\u00f9ng harness',
-      pp: '\u0111i\u1ec3m %',
-    });
 
     const STYLES = `
 .hb-root{display:flex;flex-direction:column;gap:6px;width:100%;font-size:13px}
@@ -839,49 +796,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           ),
         ),
         h('p', { className: 'hb-note' }, t('boardNote').replace('{n}', String(board.minSessions))),
-      );
-    }
-
-    function ComparisonBoard({ comparisons, t }) {
-      const rows = Array.isArray(comparisons) ? comparisons : [];
-      if (rows.length === 0) return h('p', { className: 'hb-note' }, t('comparisonEmpty'));
-      const pct = (value) => Number.isFinite(value) ? `${value.toFixed(1)}%` : '—';
-      const number = (value) => Number.isFinite(value) ? Math.round(value).toLocaleString() : '—';
-      const duration = (value) => !Number.isFinite(value) ? '—' : value >= 60000 ? `${(value / 60000).toFixed(1)}m` : `${(value / 1000).toFixed(1)}s`;
-      const cost = (value) => Number.isFinite(value) ? `$${value.toFixed(4)}` : '—';
-      const metric = (label, value, key) => h('div', { className: 'hb-kpi', key },
-        h('span', { className: 'hb-kpi-label' }, label),
-        h('span', { className: 'hb-kpi-value' }, value),
-      );
-      const armCard = (label, arm, key) => {
-        if (!arm) return h('div', { className: 'hb-card', key }, h('b', null, label), h('p', { className: 'hb-note' }, t('comparisonWaiting')));
-        return h('div', { className: 'hb-card', key },
-          h('b', null, `${label} · ${arm.runs} ${t('runs')}`),
-          h('div', { className: 'hb-kpi-grid' },
-            metric(t('passRate'), `${arm.successes}/${arm.scored} · ${pct(arm.passRate)}`, 'pass'),
-            metric(t('meanQ'), Number.isFinite(arm.meanQ) ? arm.meanQ.toFixed(1) : '—', 'q'),
-            metric(t('allPass'), `${arm.full}/${arm.scored} · ${pct(arm.fullRate)}`, 'full'),
-            metric(t('gateFailures'), `${arm.gateFailRuns}/${arm.scored} ${t('gateFailRuns')} · ${arm.failedGates} ${t('gateChecks')}`, 'gates'),
-            metric(t('successTime'), duration(arm.successDurationMs), 'time'),
-            metric(t('successTokens'), `${number(arm.successFreshTokens)} / ${number(arm.successTokens)}`, 'tokens'),
-            metric(t('successCost'), cost(arm.successCostUsd), 'cost'),
-          ),
-        );
-      };
-      const delta = (value, suffix = '') => Number.isFinite(value) ? `${value > 0 ? '+' : ''}${value.toFixed(1)}${suffix}` : '—';
-      return h('div', { className: 'hb-stack-group' },
-        ...rows.map((row) => h('section', { className: 'hb-card', key: `${row.id}:${row.task}:${row.model}:${row.promptHash || ''}` },
-          h('div', { className: 'hb-section' }, h('span', null, row.id), h('span', null, `${row.task} · ${row.model || '—'}`)),
-          row.delta
-            ? h('div', { className: 'hb-strip' },
-                h('span', { className: 'hb-strip-item' }, h('span', { className: 'hb-strip-label' }, `${t('delta')} · Q`), h('b', { className: 'hb-strip-value' }, delta(row.delta.meanQ))),
-                h('span', { className: 'hb-strip-item' }, h('span', { className: 'hb-strip-label' }, t('passRate')), h('b', { className: 'hb-strip-value' }, delta(row.delta.passRate, ` ${t('pp')}`))),
-                h('span', { className: 'hb-strip-item' }, h('span', { className: 'hb-strip-label' }, t('allPass')), h('b', { className: 'hb-strip-value' }, delta(row.delta.fullRate, ` ${t('pp')}`))),
-              )
-            : h('p', { className: 'hb-note' }, t('comparisonWaiting')),
-          h('div', { className: 'hb-stack-group' }, armCard(t('control'), row.control, 'control'), armCard(t('harnessArm'), row.harness, 'harness')),
-        )),
-        h('p', { className: 'hb-note' }, t('comparisonNote')),
       );
     }
 
@@ -1488,8 +1402,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       const [liveCard, setLiveCard] = useState(null);
       const [activeTab, setActiveTab] = useState('session');
       const [board, setBoard] = useState(null);
-      const [comparisons, setComparisons] = useState(null);
-const [benchmarkCards, setBenchmarkCards] = useState([]);
+      const [benchmarkCards, setBenchmarkCards] = useState([]);
       const [benchmarkCatalog, setBenchmarkCatalog] = useState([]);
       const [runStatus, setRunStatus] = useState(null);
       const [preflight, setPreflight] = useState(null);
@@ -1628,34 +1541,21 @@ const [benchmarkCards, setBenchmarkCards] = useState([]);
         }
       }, [base]);
 
-      const loadComparisons = useCallback(async () => {
-        try {
-          const response = await fetch(`${base}/comparisons`, { headers: { accept: 'application/json' } });
-          if (!response.ok) return;
-          const payload = await response.json();
-          setComparisons(Array.isArray(payload.comparisons) ? payload.comparisons : []);
-        } catch {
-          /* comparison route unavailable */
-        }
-      }, [base]);
-
       const load = useCallback(() => {
         loadSaved();
         loadLive();
         loadBoard();
-        loadComparisons();
         loadBenchmark();
         loadRunStatus();
         loadPreflight();
-      }, [loadSaved, loadLive, loadBoard, loadComparisons, loadBenchmark, loadRunStatus, loadPreflight]);
+      }, [loadSaved, loadLive, loadBoard, loadBenchmark, loadRunStatus, loadPreflight]);
 
       useEffect(() => {
         loadSaved();
         loadLive();
         loadBoard();
-        loadComparisons();
         loadBenchmark();
-      }, [loadSaved, loadLive, loadBoard, loadComparisons, loadBenchmark]);
+      }, [loadSaved, loadLive, loadBoard, loadBenchmark]);
 
       // Run controls live in the popup/tab, so their heavier probes start only
       // when the surface is actually opened, not on every composer mount.
@@ -1709,9 +1609,7 @@ const [benchmarkCards, setBenchmarkCards] = useState([]);
             ? hasSession
               ? 'session'
               : 'board'
-            : activeTab === 'compare' && comparisons === null
-              ? hasSession ? 'session' : 'saved'
-              : activeTab === 'session' && !hasSession && savedCard
+            : activeTab === 'session' && !hasSession && savedCard
               ? 'saved'
               : activeTab;
 
@@ -1753,7 +1651,7 @@ const [benchmarkCards, setBenchmarkCards] = useState([]);
 
       const body = [];
 
-      if (hasSession || savedCard || board || comparisons !== null) {
+      if (hasSession || savedCard || board) {
         const tabBtn = (id, label, enabled, badge) =>
           h(
             'button',
@@ -1766,14 +1664,12 @@ const [benchmarkCards, setBenchmarkCards] = useState([]);
               onClick: () => {
                 setActiveTab(id);
                 if (id === 'board') loadBoard();
-                if (id === 'compare') loadComparisons();
               },
             },
             label,
             badge ? h('span', { className: 'hb-tab-pill' }, badge) : null,
           );
         const boardCount = board && Array.isArray(board.rows) && board.rows.length > 0 ? String(board.rows.length) : null;
-        const comparisonCount = comparisons && comparisons.length > 0 ? String(comparisons.length) : null;
         body.push(
           h(
             'div',
@@ -1781,16 +1677,12 @@ const [benchmarkCards, setBenchmarkCards] = useState([]);
             tabBtn('session', t('sourceSession'), hasSession || !savedCard, null),
             tabBtn('saved', t('sourceSaved'), Boolean(savedCard), null),
             tabBtn('board', t('sourceBoard'), Boolean(board), boardCount),
-            tabBtn('compare', t('sourceCompare'), comparisons !== null, comparisonCount),
           ),
         );
       }
 
       if (effectiveTab === 'board') {
         body.push(h(HarnessBoard, { key: 'board', board, t }));
-      } else if (effectiveTab === 'compare') {
-        body.push(h('div', { className: 'hb-section', key: 'compare-title' }, t('comparisonTitle')));
-        body.push(h(ComparisonBoard, { key: 'compare-board', comparisons, t }));
       } else if (effectiveTab === 'session') {
         if (loading && !live && !liveCard) {
           body.push(h('p', { className: 'hb-loading', key: 'loading' }, t('loading')));
