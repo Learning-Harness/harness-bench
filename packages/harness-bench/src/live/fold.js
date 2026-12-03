@@ -426,9 +426,10 @@ function assert(condition, message) {
 /** Minimal runtime validator for the client view (the wire boundary). */
 export function parseView(value) {
   assert(isRecord(value), 'view must be an object');
-  for (const key of ['turns', 'steps', 'calls', 'errors', 'pendingCalls', 'toolMs', 'toolDurationSamples', 'toolDurationTotalMs', 'avgToolDurationMs', 'retries', 'compactions', 'approvals', 'contextTokens', 'peakContextTokens']) {
+  for (const key of ['turns', 'steps', 'calls', 'errors', 'pendingCalls', 'toolMs', 'toolDurationSamples', 'toolDurationTotalMs', 'retries', 'compactions', 'approvals', 'contextTokens', 'peakContextTokens']) {
     assert(Number.isFinite(value[key]) && value[key] >= 0, `${key} must be a non-negative number`);
   }
+  assert(value.avgToolDurationMs === null || (Number.isFinite(value.avgToolDurationMs) && value.avgToolDurationMs >= 0), 'avgToolDurationMs must be null or a non-negative number');
   assert(isRecord(value.usage) && Number.isFinite(value.usage.total), 'usage.total must be a number');
   assert(isRecord(value.byCategory) && isRecord(value.tools) && isRecord(value.skills) && isRecord(value.owners), 'count maps must be objects');
   assert(Array.isArray(value.alerts) && value.alerts.length <= MAX_ALERTS, 'alerts must be a bounded array');

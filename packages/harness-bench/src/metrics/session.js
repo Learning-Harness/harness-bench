@@ -59,7 +59,7 @@ export function sessionFigures(run) {
     pricingStatus: run.totals.pricingStatus ?? 'unavailable',
     priceSource: run.totals.priceSource ?? null,
     priceCurrency: run.totals.priceCurrency ?? null,
-    priceModel: run.harness.model,
+    priceModel: run.harness?.model ?? null,
     durationMs: run.durationMs,
   };
 }

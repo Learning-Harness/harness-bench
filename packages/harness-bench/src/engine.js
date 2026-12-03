@@ -290,6 +290,10 @@ export class BenchEngine {
     return this.store.latest();
   }
 
+  latestRun() {
+    return this.store.latestRun();
+  }
+
   latestCostQuote(sessionId) {
     if (typeof sessionId !== 'string' || !sessionId) return null;
     const latest = this.live?.get?.(sessionId);
