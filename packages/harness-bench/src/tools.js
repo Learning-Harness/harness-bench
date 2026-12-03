@@ -58,6 +58,8 @@ export function makeTools(engine) {
       'Run one benchmark task end to end: copy the task workspace to a temporary directory, run the configured harness (DSH headless) on the task prompt there, check the final workspace against the task outcome cases, and score it as Q = gate × Σ weight × passed (0–100, Harness-Bench rules). Returns the case results, Q, and the session figures. Use repeat for mean Q / R0.8 / R1 with confidence intervals. Requires runner.command in the plugin config. Slow: waits for every harness run.',
       {
         task: { type: 'string', description: 'Task id (see harness_bench_list_suites).' },
+        comparisonId: { type: 'string', description: 'Optional label shared by control and harness runs, e.g. "js-maintenance-demo".' },
+        condition: { type: 'string', enum: ['control', 'harness'], description: 'Comparison arm: "control" without the custom harness, or "harness" with it. Requires comparisonId.' },
         suite: { type: 'string', description: 'Suite id. Defaults to "core".' },
         harness: { type: 'string', description: 'Override the harness name recorded in the scorecard.' },
         keep: { type: 'boolean', description: 'Keep the temporary workspace for inspection. Defaults to false.' },
@@ -238,6 +240,7 @@ function renderRunSummary(summary) {
     '',
     `Outcome: **${cases ? `Q = ${summary.composite} / 100 · ${cases.success ? 'success ✓' : 'not a success ✗'}` : 'no outcome cases'}** · harness ${outcome.completed ? 'completed' : `did not complete (${outcome.finalReason ?? `exit ${outcome.exitCode}`})`} · ${Math.round(outcome.durationMs / 1000)}s`,
   ];
+  if (summary.comparison) lines.push(`Comparison: \`${summary.comparison.id}\` · ${summary.comparison.condition}`);
   if (cases) {
     lines.push('', '| Case | Weight | Result | Detail |', '| --- | ---: | :---: | --- |');
     for (const item of cases.cases) {
@@ -323,6 +326,7 @@ function renderRepeatSummary(summaries, aggregate) {
     '| # | Q | Success | Failed core | Failed gates | Fresh tokens | Steps |',
     '| ---: | ---: | :---: | --- | --- | ---: | ---: |',
   ];
+  if (summaries[0].comparison) lines.splice(2, 0, `Comparison: \`${summaries[0].comparison.id}\` · ${summaries[0].comparison.condition}`, '');
   summaries.forEach((summary, index) => {
     lines.push(`| ${index + 1} | ${summary.composite ?? '—'} | ${summary.success ? '✓' : '✗'} | ${summary.failedCore.join(', ') || '—'} | ${summary.failedGates.join(', ') || '—'} | ${summary.figures?.freshTokens?.toLocaleString('en-US') ?? '—'} | ${summary.figures?.steps ?? '—'} |`);
   });

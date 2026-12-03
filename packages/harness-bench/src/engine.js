@@ -109,6 +109,7 @@ export class BenchEngine {
     if (outcome) run.meta.outcome = outcome;
     const scorecard = buildScorecard(run, { config: this.config, task, runId, outcome });
     if (outcome) scorecard.outcome = outcome;
+    if (input.comparison) scorecard.comparison = input.comparison;
     // Saved with the run so its charts can be redrawn and compared later.
     scorecard.timeline = buildTimeline(records, run, this.config, adapter?.id ?? adapterId);
     let saved = null;
@@ -169,6 +170,10 @@ export class BenchEngine {
 
   leaderboard() {
     return this.store.leaderboard();
+  }
+
+  comparisons() {
+    return this.store.comparisons();
   }
 
   /**
@@ -234,6 +239,7 @@ export class BenchEngine {
       model: scorecard.harness.model ?? null,
       adapter: scorecard.source.adapter,
       task: scorecard.task ? `${scorecard.task.suite}/${scorecard.task.id}` : null,
+      comparison: scorecard.comparison ?? null,
       // Q only when a task was run and its outcome checked; null otherwise.
       scoreKind: scorecard.composite.kind ?? 'legacy',
       composite: scorecard.composite.score,
@@ -327,6 +333,13 @@ export class BenchEngine {
         kind: 'exact',
         path: `${base}/leaderboard`,
         resource: async () => json({ leaderboard: this.leaderboard() }),
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/comparisons`,
+        resource: async () => json({ comparisons: this.comparisons() }),
       }),
     );
     disposers.push(
