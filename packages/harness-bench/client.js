@@ -333,7 +333,7 @@ window.__ModuleLoader__.load({
 .hb-glyph{width:14px;height:14px;flex:none}
 .hb-badge{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-secondary)}
 .hb-panel{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:12px;max-height:58vh;overflow:auto}
-.hb-popup{position:fixed;top:96px;right:20px;z-index:1000;width:min(440px,calc(100vw - 40px));max-height:calc(100vh - 140px);box-sizing:border-box;box-shadow:0 12px 32px rgba(0,0,0,.28);animation:hb-pop .14s ease-out}
+.hb-popup{position:fixed;top:96px;right:12px;z-index:1000;width:min(500px,calc(100vw - 24px));max-height:calc(100vh - 140px);box-sizing:border-box;box-shadow:0 12px 32px rgba(0,0,0,.28);animation:hb-pop .14s ease-out}
 @keyframes hb-pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.hb-popup{animation:none}}
 .hb-segbar{display:inline-flex;align-self:flex-start;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:2px;gap:2px}
