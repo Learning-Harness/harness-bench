@@ -8,6 +8,10 @@
  * the official job outside the plugin and want to import its artifacts.
  */
 import { benchmarkManifest } from '../manifests.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runProcess } from '../process.js';
+import { cachePaths } from '../provision.js';
 import { readHarborJob, groupTrials, rewardMap } from './harbor-result.js';
 import { buildHarborResult, fullScope, metric } from './harbor-common.js';
 
@@ -43,6 +47,50 @@ function assertJob(jobDir) {
   return job;
 }
 
+function latestHarborJob(root, depth = 0, found = []) {
+  if (!root || depth > 7 || !fs.existsSync(root)) return found;
+  const parsed = readHarborJob(root);
+  if (parsed.trials.length > 0) {
+    found.push({ dir: root, finishedAt: Date.parse(parsed.job?.finished_at ?? '') || 0 });
+    return found;
+  }
+  let entries = [];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return found;
+  }
+  for (const entry of entries) if (entry.isDirectory()) latestHarborJob(path.join(root, entry.name), depth + 1, found);
+  return found;
+}
+
+function workBuddyTrackResult({ manifest, track, jobDir, runId, config }) {
+  const job = assertJob(jobDir);
+  const groups = groupTrials(job.trials);
+  const scored = groups.filter((group) => group.status === 'scored');
+  const rewards = groups.map((group) => group.meanReward).filter((value) => Number.isFinite(value));
+  const score = rewards.length ? mean(rewards) * 100 : null;
+  const id = track === 'code' ? 'code_task_pass_rate' : track === 'web' ? 'web_rubric_score' : track === 'office' ? 'office_score' : 'security_task_reward';
+  return buildHarborResult({
+    manifest,
+    trials: job.trials,
+    job: job.job,
+    groups,
+    runId,
+    scope: fullScope(manifest.dataset.tracks[track], groups),
+    metrics: [metric(id, score, {
+      status: score === null ? 'unscored' : 'scored',
+      numerator: scored.length,
+      denominator: groups.length,
+      evidence: `WorkBuddy ${track} track: mean official task reward × 100. Tracks are never averaged together.`,
+    })],
+    model: config.benchmark.model,
+    track,
+    requiredMetrics: [id],
+    harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* SWE-bench Pro V2                                                    */
 /* ------------------------------------------------------------------ */
@@ -52,11 +100,101 @@ export function createSweBenchAdapter() {
   return {
     id: manifest.id,
     manifest,
-    async execute() {
-      return blockedExecute(
-        manifest,
-        'The plugin ships a patch-capture agent, but no LockedDshAgent validated against the V2 offline protocol; the authoritative score requires the official patch-replay regrade.',
-      );
+    async execute({ config, runId, scope, signal, log, secrets = [], run = runProcess }) {
+      const paths = cachePaths(config, manifest.id);
+      const modelKey = process.env.DEEPSEEK_API_KEY;
+      if (!modelKey) return blockedExecute(manifest, 'DEEPSEEK_API_KEY is required for the locked DSH agent.');
+      const stem = `hb-${String(runId).replace(/[^a-zA-Z0-9-]+/g, '-').slice(-32)}-swe`;
+      const agentJob = `${stem}-agent`;
+      const regradeJob = `${stem}-regrade`;
+      const sandboxAgentDir = path.join(config.dataDir, 'sandbox', 'harbor');
+      const pythonPath = [path.join(paths.repo, 'v2', 'tooling'), sandboxAgentDir].join(path.delimiter);
+      const env = { PYTHONPATH: [process.env.PYTHONPATH, pythonPath].filter(Boolean).join(path.delimiter) };
+      const common = [
+        '--from',
+        `harbor[modal]==${manifest.runner.version}`,
+        'harbor',
+        'run',
+        '-p',
+        path.join(paths.repo, 'v2', 'tasks'),
+        '-e',
+        'modal',
+        '-n',
+        String(Math.max(1, Number(config.benchmark.trialConcurrency) || 1)),
+        '-y',
+      ];
+      const invoke = async (label, args) => {
+        log?.(`$ uvx --from harbor[modal]==${manifest.runner.version} harbor run ${label}`);
+        return run('uvx', [...common, ...args], {
+          cwd: paths.repo,
+          env,
+          timeoutMs: config.benchmark.timeoutMs,
+          signal,
+          onLine: log,
+          secrets,
+        });
+      };
+      const agentArgs = [
+        ...(scope === 'smoke' ? ['-l', '1'] : []),
+        '-a',
+        'dsh_agent:DshAgent',
+        '-m',
+        config.benchmark.model,
+        '--ak',
+        'disallowed_tools=WebFetch,WebSearch',
+        '--ae',
+        `DEEPSEEK_API_KEY=${modelKey}`,
+        '--ae',
+        'HB_CAPTURE_PATCH=1',
+        '--allow-agent-host',
+        'api.deepseek.com',
+        '--job-name',
+        agentJob,
+        '-o',
+        paths.jobs,
+      ];
+      const agentResult = await invoke('locked DSH agent phase', agentArgs);
+      const agentJobDir = path.join(paths.jobs, agentJob);
+      if (!agentResult.ok) {
+        return {
+          ok: false,
+          timedOut: agentResult.timedOut,
+          aborted: agentResult.aborted,
+          code: agentResult.code,
+          jobDir: agentJobDir,
+          agentJobDir,
+          command: 'uvx harbor run <locked DSH agent phase>',
+        };
+      }
+
+      const regradeArgs = [
+        ...(scope === 'smoke' ? ['-l', '1'] : []),
+        '-a',
+        'patch_replay:PatchReplayAgent',
+        '-m',
+        'replay',
+        '--ak',
+        `source_job=${agentJobDir}`,
+        '--job-name',
+        regradeJob,
+        '-o',
+        paths.jobs,
+      ];
+      const regradeResult = await invoke('official patch replay phase', regradeArgs);
+      return {
+        ok: regradeResult.ok,
+        timedOut: regradeResult.timedOut,
+        aborted: regradeResult.aborted,
+        code: regradeResult.code,
+        durationMs: (agentResult.durationMs ?? 0) + (regradeResult.durationMs ?? 0),
+        jobDir: path.join(paths.jobs, regradeJob),
+        agentJobDir,
+        agentJobName: agentJob,
+        jobName: regradeJob,
+        stdout: `${agentResult.stdout ?? ''}\n${regradeResult.stdout ?? ''}`,
+        stderr: `${agentResult.stderr ?? ''}\n${regradeResult.stderr ?? ''}`,
+        command: 'uvx harbor run <locked DSH agent phase>; uvx harbor run <official patch replay phase>',
+      };
     },
     async collect({ jobDir, runId, config }) {
       const job = assertJob(jobDir);
@@ -109,8 +247,45 @@ export function createJobBenchAdapter() {
   return {
     id: manifest.id,
     manifest,
-    async execute() {
-      return blockedExecute(manifest, 'No DSH JobBench Harbor agent has been validated, and JUDGE_API_KEY is not configured.');
+    async execute({ config, runId, scope, signal, log, secrets = [], run = runProcess }) {
+      const paths = cachePaths(config, manifest.id);
+      const agent = 'dsh_agent:DshAgent';
+      const model = config.benchmark.model;
+      const job = `hb-${String(runId).replace(/[^a-zA-Z0-9-]+/g, '-').slice(-36)}-jb`.toLowerCase();
+      const taskLimit = scope === 'smoke' ? ' -l 2' : '';
+      const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
+      const command = [
+        `cd ${shellQuote(paths.repo)} && ./harbor/eval.sh --split main -a ${shellQuote(agent)} -m ${shellQuote(model)}`,
+        `--job-name ${shellQuote(job)} --jobs-dir ${shellQuote(paths.jobs)}`,
+        `-n ${Math.max(1, Number(config.benchmark.trialConcurrency) || 1)}`,
+        '--ae "DEEPSEEK_API_KEY=$DEEPSEEK_API_KEY"',
+        '--ve "JUDGE_API_KEY=$JUDGE_API_KEY"',
+        taskLimit,
+      ].filter(Boolean).join(' ');
+      const env = {
+        PYTHONPATH: [process.env.PYTHONPATH, path.join(config.dataDir, 'sandbox', 'harbor')].filter(Boolean).join(path.delimiter),
+      };
+      log?.(`$ ./harbor/eval.sh --split main -a ${agent} -m ${model} --job-name ${job} --jobs-dir <cache> ${scope === 'smoke' ? '-l 2' : ''}`);
+      const result = await run('bash', ['-lc', command], {
+        cwd: paths.repo,
+        env,
+        timeoutMs: config.benchmark.timeoutMs,
+        signal,
+        onLine: log,
+        secrets,
+      });
+      return {
+        ok: result.ok,
+        jobDir: path.join(paths.jobs, job),
+        jobName: job,
+        timedOut: result.timedOut,
+        aborted: result.aborted,
+        code: result.code,
+        durationMs: result.durationMs,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        command: `./harbor/eval.sh --split main -a ${agent} -m ${model} --job-name ${job} --jobs-dir <cache>`,
+      };
     },
     async collect({ jobDir, runId, config }) {
       const job = assertJob(jobDir);
@@ -170,10 +345,72 @@ export function createWorkBuddyAdapter() {
   return {
     id: manifest.id,
     manifest,
-    async execute() {
-      return blockedExecute(manifest, 'The official framework has no DSH harness entry, so it cannot launch DSH without changing the upstream registry.');
+    async execute({ config, runId, scope, signal, log, secrets = [], run = runProcess }) {
+      const paths = cachePaths(config, manifest.id);
+      const version = config.benchmark.agent?.dshVersion ?? '0.2.2-rc.5';
+      const agentDir = path.join(config.dataDir, 'sandbox', 'harbor');
+      const completed = [];
+      const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
+      for (const track of ['code', 'web', 'office', 'sec']) {
+        const dataName = `wb-bench-${track}-v1.0`;
+        const datasetDir = path.join(paths.repo, 'datasets', dataName, 'tasks');
+        let tasks;
+        try {
+          tasks = fs.readdirSync(datasetDir, { withFileTypes: true }).filter((item) => item.isDirectory()).map((item) => item.name).sort();
+        } catch {
+          return blockedExecute(manifest, `WorkBuddy track dataset is missing: ${datasetDir}`);
+        }
+        if (tasks.length === 0) return blockedExecute(manifest, `WorkBuddy track has no task folders: ${dataName}`);
+        const selected = scope === 'smoke' ? tasks.slice(0, 2) : null;
+        const suffix = String(runId).replace(/[^a-zA-Z0-9-]+/g, '-').slice(-26).toLowerCase();
+        const jobSlug = `hb-${suffix}-${track}`;
+        const resultsDir = path.join(paths.jobs, jobSlug);
+        const jobConfigPath = path.join(paths.repo, 'configs', 'jobs', `${jobSlug}.yaml`);
+        const lines = [
+          'model: deepseek/harness-bench',
+          `harness: harness-bench-dsh/${version}`,
+          `dataset: datasets/${dataName}/tasks`,
+          'harness_backend: local',
+          'model_connection: direct',
+          `jobs_dir: ${JSON.stringify(resultsDir)}`,
+        ];
+        if (selected) lines.push('task_selection:', '  mode: name', '  names:', ...selected.map((task) => `    - ${JSON.stringify(task)}`));
+        lines.push('');
+        if (fs.existsSync(jobConfigPath)) return blockedExecute(manifest, `refusing to overwrite existing run config ${jobConfigPath}`);
+        fs.mkdirSync(path.dirname(jobConfigPath), { recursive: true });
+        fs.writeFileSync(jobConfigPath, lines.join('\n'), { flag: 'wx', mode: 0o600 });
+        const command = `cd ${quote(paths.repo)} && DEEPSEEK_BASE_URL=${quote(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1')} uv run ./scripts/run.sh --job ${quote(jobSlug)}`;
+        log?.(`$ uv run ./scripts/run.sh --job ${jobSlug} (${track}${selected ? `, ${selected.length} smoke tasks` : ''})`);
+        const result = await run('bash', ['-lc', command], {
+          cwd: paths.repo,
+          env: { PYTHONPATH: [process.env.PYTHONPATH, path.join(paths.repo, 'src'), agentDir].filter(Boolean).join(path.delimiter) },
+          timeoutMs: config.benchmark.timeoutMs,
+          signal,
+          onLine: log,
+          secrets,
+        });
+        if (!result.ok) {
+          return {
+            ok: false,
+            timedOut: result.timedOut,
+            aborted: result.aborted,
+            code: result.code,
+            jobDir: resultsDir,
+            command: `uv run ./scripts/run.sh --job ${jobSlug}`,
+          };
+        }
+        const jobs = latestHarborJob(resultsDir).sort((left, right) => right.finishedAt - left.finishedAt);
+        if (jobs.length === 0) {
+          return { ok: false, code: result.code, jobDir: resultsDir, command: `uv run ./scripts/run.sh --job ${jobSlug}`, stderr: 'official WorkBuddy runner produced no Harbor JobResult' };
+        }
+        completed.push({ track: track === 'sec' ? 'security' : track, jobDir: jobs[0].dir, resultsDir, jobSlug, selectedTasks: selected });
+      }
+      return { ok: true, jobDir: paths.jobs, workbuddyTracks: completed, command: 'uv run ./scripts/run.sh --job hb-<run>-{code,web,office,sec}' };
     },
-    async collect({ jobDir, runId, config }) {
+    async collect({ jobDir, runId, config, execution }) {
+      if (Array.isArray(execution?.workbuddyTracks)) {
+        return execution.workbuddyTracks.map(({ track, jobDir: trackJobDir }) => workBuddyTrackResult({ manifest, track, jobDir: trackJobDir, runId, config }));
+      }
       const job = assertJob(jobDir);
       const groups = groupTrials(job.trials);
       const byTrack = new Map(TRACKS.map((track) => [track, []]));

@@ -193,6 +193,7 @@ export class BenchmarkRunner {
           signal: this.controller.signal,
           log,
           manifest,
+          secrets: this.secrets,
         });
       } catch (error) {
         this.update(run, entry, { status: 'failed', reason: `runner error: ${String(error?.message ?? error)}`, finishedAt: this.clock().toISOString() });
