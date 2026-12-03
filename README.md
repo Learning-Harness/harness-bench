@@ -68,7 +68,7 @@ Cài bằng CLI vào profile Desktop:
 dsh plugin --profile desktop add "https://github.com/Learning-Harness/harness-bench"
 ```
 
-Nếu log lỗi có URL dạng `github.com/Learning-Harness/harness-bench/@deepseek-ai%2F...`, kiểm tra Registry đang chọn trong hộp cài plugin. Đặt lại Registry về `https://registry.npmjs.org/` rồi thử lại; không đặt URL repo GitHub vào ô Registry. Đây là cấu hình của DSH/pnpm trên máy cài, không phải API key hay cấu hình bên trong Harness Bench.
+Nếu gặp `ERR_PNPM_FETCH_404` với URL dạng `https://github.com/Learning-Harness/harness-bench/@deepseek-ai%2F...`, nguyên nhân là ô **Registry** trong hộp cài plugin đang trỏ tới repo GitHub. Sửa ngay trên máy cài: đặt **Registry** thành `https://registry.npmjs.org/`, còn ô **Package / plugin** giữ nguyên URL repo GitHub ở trên, rồi cài lại. `No authorization header was set` trong trường hợp này không chứng minh thiếu quyền; pnpm đang tìm package npm trên nhầm host. Registry là cấu hình của DSH/pnpm trên từng máy, không do repo Harness Bench thiết lập; thay đổi trong repo không thể tự sửa Registry của người cài.
 
 Sau khi cài (hoặc reload plugin sau khi cập nhật), panel **Harness Bench** xuất hiện dưới ô soạn tin, có khối **Trực tiếp · phiên này** cập nhật theo từng event của phiên đang mở.
 

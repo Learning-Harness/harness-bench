@@ -1,5 +1,11 @@
 # Harness Bench
 
+## Cài từ GitHub
+
+Trong **Plugins → Add plugin**, nhập `https://github.com/Learning-Harness/harness-bench` vào **Package / plugin**. Để **Registry** ở mặc định npmjs (`https://registry.npmjs.org/`); URL GitHub chỉ dùng làm spec package, không phải địa chỉ registry.
+
+Nếu gặp `ERR_PNPM_FETCH_404` với URL dạng `https://github.com/Learning-Harness/harness-bench/@deepseek-ai%2F...`, Registry trên máy đó đang trỏ nhầm vào repo GitHub. Đặt **Registry** thành `https://registry.npmjs.org/` và thử cài lại. Đây là setting theo từng máy của DSH/pnpm, không nằm trong cấu hình plugin/repo. `No authorization header was set` ở URL sai này không tự nó có nghĩa là thiếu quyền GitHub.
+
 Chấm điểm một bộ **agent harness** (DSH, Claude Code, Codex, CodeBuddy, hoặc runner tự viết) ở những thứ harness *tự làm*: quản lý token, ghi log, trực quan hóa, và gọi tool/skill/plugin.
 
 Đây là bộ khung: engine chạy được ngay, mỗi phần mở rộng được bằng một file.
