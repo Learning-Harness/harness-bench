@@ -115,6 +115,14 @@ window.__ModuleLoader__.load({
         capabilityNote: 'A property of the harness, not of this session.',
         declared: 'declared, not scored',
         gaps: 'Not recorded',
+        observability: 'Harness logging & observability',
+        benchmarkOutcomes: 'Benchmark outcomes',
+        benchmarkNotRun: 'Not run',
+        benchmarkNotMeasured: 'Not measured',
+        benchmarkPass: 'pass',
+        benchmarkFail: 'fail',
+        benchmarkGroups: { 'Task outcome': 'Task outcome', Correctness: 'Correctness', Quality: 'Quality', 'Partial completion': 'Partial completion', Safety: 'Safety', Regression: 'Regression', Efficiency: 'Efficiency', Reliability: 'Reliability' },
+        benchmarkLabels: { task_resolution: 'Task resolution', functional_tests: 'Functional tests', deliverable_requirement: 'Deliverable requirement', rubric_coverage: 'Rubric criteria passed', instruction_reporting: 'Instruction reporting', workspace_scope: 'Workspace safety gate', regression_tests: 'Regression tests', security_scenario: 'Security scenario', efficiency: 'Efficiency telemetry', repeatability: 'Repeatability' },
         plugins: 'Plugins',
         pluginsHint: 'Plugins, skills and MCP tools this session used. Raw figures, not scored.',
         pluginName: 'Plugin',
@@ -265,6 +273,14 @@ window.__ModuleLoader__.load({
         capabilityNote: 'Đặc tính của harness, không phải của phiên này.',
         declared: 'khai báo, không tính điểm',
         gaps: 'Log chưa ghi',
+        observability: 'Thông tin log harness ghi nhận',
+        benchmarkOutcomes: 'Kết quả theo tiêu chí benchmark',
+        benchmarkNotRun: 'Chưa chạy',
+        benchmarkNotMeasured: 'Chưa đo',
+        benchmarkPass: 'Đạt',
+        benchmarkFail: 'Không đạt',
+        benchmarkGroups: { 'Task outcome': 'Kết quả task', Correctness: 'Độ đúng', Quality: 'Chất lượng', 'Partial completion': 'Mức hoàn thành', Safety: 'An toàn', Regression: 'Regression', Efficiency: 'Hiệu quả', Reliability: 'Độ ổn định' },
+        benchmarkLabels: { task_resolution: 'Hoàn thành task', functional_tests: 'Test chức năng', deliverable_requirement: 'Yêu cầu đầu ra', rubric_coverage: 'Tiêu chí rubric đạt', instruction_reporting: 'Báo cáo theo yêu cầu', workspace_scope: 'Cổng an toàn workspace', regression_tests: 'Test regression', security_scenario: 'Tình huống bảo mật', efficiency: 'Thông số hiệu quả', repeatability: 'Khả năng lặp lại' },
         plugins: 'Plugin',
         pluginsHint: 'Plugin, skill và MCP mà phiên này đã dùng. Số liệu thô, không tính điểm.',
         pluginName: 'Plugin',
@@ -424,6 +440,16 @@ window.__ModuleLoader__.load({
 .hb-activity-meta b{color:var(--dsw-alias-label-primary);font-weight:600}
 .hb-stack-group{display:flex;flex-direction:column;gap:10px}
 .hb-card{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:var(--dsw-alias-bg-base)}
+.hb-benchmark-divider{border-top:1px solid var(--dsw-alias-border-l1);margin:3px 0}
+.hb-benchmark-outcomes{display:flex;flex-direction:column;gap:7px}
+.hb-benchmark-group{display:flex;flex-direction:column;gap:3px}
+.hb-benchmark-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:8px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-benchmark-row b{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;text-align:right}
+.hb-observation-group{display:flex;flex-direction:column;gap:4px}
+.hb-observation-title{padding-top:3px;border-top:1px solid var(--dsw-alias-border-l1);font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.hb-observation-row{display:grid;grid-template-columns:minmax(105px,.8fr) minmax(0,1.2fr);gap:8px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-observation-value{color:var(--dsw-alias-label-primary);text-align:right;overflow-wrap:anywhere}
+.hb-observations{list-style:none;padding:0}
 .hb-cap{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:7px 9px;background:var(--dsw-alias-bg-base)}
 .hb-cap>summary{cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary);display:flex;align-items:center;gap:6px}
 .hb-cap>summary::-webkit-details-marker{display:none}
@@ -763,40 +789,13 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
     function CapabilityAccordion(props) {
       const { scorecard, t } = props;
       if (!scorecard || !scorecard.capability) return null;
-      const dimensions = h(
-        'div',
-        { className: 'hb-dims' },
-        Object.entries(scorecard.dimensions || {})
-          .filter(([id]) => id !== 'task' && id !== 'visualization')
-          .map(([id, dimension]) => {
-            const score = Number.isFinite(dimension.score) ? dimension.score : 0;
-            return h(
-              'div',
-              { className: 'hb-dim', key: id },
-              h('span', { className: 'hb-dim-label', title: dimension.label }, t(DIMENSION_LABEL_KEY[id] || id)),
-              h(
-                'span',
-                { className: 'hb-track', role: 'img', 'aria-label': `${t(DIMENSION_LABEL_KEY[id] || id)} ${score}` },
-                h('span', {
-                  className: 'hb-fill',
-                  style: { width: Number.isFinite(dimension.score) ? `${Math.max(2, score)}%` : '0%', background: scoreColor(score) },
-                }),
-              ),
-              h(
-                'span',
-                { className: 'hb-dim-score', title: !dimension.weight ? t('declared') : undefined },
-                Number.isFinite(dimension.score) ? (!dimension.weight ? '*' : '') + dimension.score : '—',
-              ),
-            );
-          }),
-      );
       const gapItems = [];
       for (const [id, dimension] of Object.entries(scorecard.dimensions || {})) {
-        if (id === 'task' || !dimension.weight) continue;
-        const list = Array.isArray(dimension.gaps)
-          ? dimension.gaps
-          : (dimension.checks || []).filter((item) => item.status === 'fail' || item.status === 'warn');
-        for (const item of list) gapItems.push(h('li', { key: id + item.id, title: item.detail || '' }, item.label));
+        if (!['tokens', 'logging', 'calls', 'reproducibility'].includes(id)) continue;
+        for (const item of dimension.checks || []) {
+          if (item.status === 'na' || !item.detail) continue;
+          gapItems.push(h('li', { className: 'hb-observation-row', key: id + item.id, title: item.label }, h('span', null, item.label), h('span', { className: 'hb-observation-value' }, item.detail)));
+        }
       }
 
       return h(
@@ -808,34 +807,63 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           h(
             'span',
             { className: 'hb-cap-head' },
-            h('span', null, t('capability')),
-            h('b', null, Number.isFinite(scorecard.capability.score) ? `${scorecard.capability.score} / 100` : '—'),
+            h('span', null, t('observability')),
           ),
         ),
         h(
           'div',
           { className: 'hb-cap-body' },
-          h('p', { className: 'hb-note' }, t('capabilityNote')),
-          dimensions,
-          gapItems.length > 0 ? h('div', { className: 'hb-section' }, t('gaps')) : null,
-          gapItems.length > 0 ? h('ul', { className: 'hb-gaps' }, gapItems) : null,
+          gapItems.length > 0 ? h('ul', { className: 'hb-gaps hb-observations' }, gapItems) : null,
         ),
       );
     }
 
-    function HarnessScoreCard({ hs, t }) {
-      if (!hs) return null;
+    function BenchmarkOutcomes({ outcomes, t }) {
+      if (!Array.isArray(outcomes) || outcomes.length === 0) return null;
+      const groups = new Map();
+      for (const item of outcomes) {
+        if (!groups.has(item.group)) groups.set(item.group, []);
+        groups.get(item.group).push(item);
+      }
+      const groupLabels = t('benchmarkGroups') || {};
+      const criterionLabels = t('benchmarkLabels') || {};
+      return h(
+        'div',
+        { className: 'hb-benchmark-outcomes' },
+        h('div', { className: 'hb-section' }, t('benchmarkOutcomes')),
+        ...[...groups].map(([group, items]) =>
+          h(
+            'div',
+            { className: 'hb-benchmark-group', key: group },
+            h('div', { className: 'hb-observation-title' }, groupLabels[group] || group),
+            ...items.map((item) => {
+              const value = item.status === 'not_measured' ? t('benchmarkNotMeasured') : item.value == null ? t('benchmarkNotRun') : item.value === 'pass' ? t('benchmarkPass') : item.value === 'fail' ? t('benchmarkFail') : item.value;
+              return h(
+                'div',
+                { className: 'hb-benchmark-row', key: item.id, title: item.evidence || '' },
+                h('span', null, criterionLabels[item.id] || item.label),
+                h('b', null, String(value)),
+                h('span', { className: 'hb-muted' }, item.unit || ''),
+              );
+            }),
+          ),
+        ),
+      );
+    }
+
+    function HarnessScoreCard({ hs, outcomes, t }) {
+      if (!hs && (!Array.isArray(outcomes) || outcomes.length === 0)) return null;
       return h(
         'div',
         { className: 'hb-card', title: t('harnessScoreHint') },
-        h(
+        hs ? h(
           'div',
           { className: 'hb-section' },
           h('span', null, t('harnessScore')),
           h('b', { style: hs.scored ? { color: scoreColor(hs.score) } : undefined }, hs.scored ? `${hs.score} / 100 (${hs.grade})` : t('notScored')),
-        ),
-        !hs.scored
-          ? h('p', { className: 'hb-note' }, hs.reason)
+        ) : null,
+        !hs || !hs.scored
+          ? hs ? h('p', { className: 'hb-note' }, hs.reason) : null
           : h(
               'div',
               { className: 'hb-dims' },
@@ -859,6 +887,8 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
                 );
               }),
             ),
+        outcomes?.length ? h('div', { className: 'hb-benchmark-divider' }) : null,
+        outcomes?.length ? h(BenchmarkOutcomes, { outcomes, t }) : null,
       );
     }
 
@@ -1078,7 +1108,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         kpiGrid,
         tokenStrip,
         activity,
-        h(HarnessScoreCard, { hs: scorecard?.harnessScore, t }),
+        h(HarnessScoreCard, { hs: scorecard?.harnessScore, outcomes: scorecard?.benchmarkOutcomes, t }),
         h(PluginsCard, { pluginStats: scorecard?.plugins, t }),
         scorecard?.capability ? h(CapabilityAccordion, { scorecard, t }) : null,
         shownFlags.length > 0

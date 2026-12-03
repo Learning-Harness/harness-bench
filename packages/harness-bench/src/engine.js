@@ -18,6 +18,7 @@ import { readSessionFile } from './session-file.js';
 import { Store } from './store.js';
 import { aggregateRuns } from './stats.js';
 import { slug, stamp } from './util.js';
+import { evaluateInspiredCriteria } from './benchmarks/inspired-criteria.js';
 
 export class BenchEngine {
   constructor(config) {
@@ -109,6 +110,7 @@ export class BenchEngine {
     if (outcome) run.meta.outcome = outcome;
     const scorecard = buildScorecard(run, { config: this.config, task, runId, outcome });
     if (outcome) scorecard.outcome = outcome;
+    scorecard.benchmarkOutcomes = evaluateInspiredCriteria({ outcome, scorecard });
     if (input.comparison) scorecard.comparison = input.comparison;
     // Saved with the run so its charts can be redrawn and compared later.
     scorecard.timeline = buildTimeline(records, run, this.config, adapter?.id ?? adapterId);
@@ -161,7 +163,11 @@ export class BenchEngine {
 
   /** Saved run for the panel: newest session or task run, else the newest of any kind. */
   latestRun() {
-    return this.store.latestRun();
+    const scorecard = this.store.latestRun();
+    if (scorecard && !Array.isArray(scorecard.benchmarkOutcomes)) {
+      scorecard.benchmarkOutcomes = evaluateInspiredCriteria({ outcome: scorecard.outcome, scorecard });
+    }
+    return scorecard;
   }
 
   runs() {
