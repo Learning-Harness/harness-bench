@@ -146,6 +146,7 @@ window.__ModuleLoader__.load({
         other: 'Other',
         bench: 'Bench',
         benchmarkCriteria: 'Benchmark task outcomes (agent + harness)',
+        benchmarkEmpty: 'No benchmark results yet. Run an evaluator to see measured metrics here.',
         benchmarkCoverage: 'Coverage',
         benchmarkIncomplete: 'Partial coverage — not a full benchmark result.',
         benchmarkUsage: 'Usage',
@@ -167,7 +168,7 @@ window.__ModuleLoader__.load({
         benchmarkNotRun: 'Not run',
         benchmarkNotReported: 'Not reported',
         runTitle: 'Official benchmark runs',
-        runHint: 'Preflight the machine, prepare missing pinned inputs, run each official evaluator, and put its native metrics into the table below. No cross-benchmark total.',
+        runHint: 'Check readiness, then run the evaluator to record its metrics.',
         runAll: 'Run evaluation',
         runSmoke: 'Smoke run',
         runCancel: 'Cancel',
@@ -192,7 +193,7 @@ window.__ModuleLoader__.load({
         runReason: 'Reason',
         runRefresh: 'Re-check',
         runStale: 'Environment changed? Re-check before the next run.',
-        runPartialNote: 'Missing tasks or metrics stay visible as blocked/unscored; they are never converted to zero.',
+        runPartialNote: 'Unscored metrics are never counted as zero.',
         runResults: 'Native results',
         runViewTable: 'See the criteria table below.',
       },
@@ -320,6 +321,7 @@ window.__ModuleLoader__.load({
         other: 'Khác',
         bench: 'Bench',
         benchmarkCriteria: 'Kết quả task benchmark (agent + harness)',
+        benchmarkEmpty: 'Ch\u01b0a c\u00f3 k\u1ebft qu\u1ea3 benchmark. Ch\u1ea1y evaluator \u0111\u1ec3 xem c\u00e1c ch\u1ec9 s\u1ed1 \u0111\u00e3 \u0111o.',
         benchmarkCoverage: 'Độ phủ',
         benchmarkIncomplete: 'Độ phủ chưa đủ — đây không phải kết quả benchmark đầy đủ.',
         benchmarkUsage: 'Mức dùng',
@@ -341,7 +343,7 @@ window.__ModuleLoader__.load({
         benchmarkNotRun: 'Chưa chạy',
         benchmarkNotReported: 'Không có trong kết quả',
         runTitle: 'Chạy benchmark chính thức',
-        runHint: 'Kiểm tra máy, chuẩn bị runner/dataset đã ghim còn thiếu, chạy evaluator chính thức của từng benchmark rồi đưa chỉ số gốc vào bảng dưới. Không có điểm tổng giữa các benchmark.',
+        runHint: 'Ki\u1ec3m tra \u0111i\u1ec1u ki\u1ec7n r\u1ed3i ch\u1ea1y evaluator \u0111\u1ec3 ghi nh\u1eadn ch\u1ec9 s\u1ed1.',
         runAll: 'Chạy đánh giá',
         runSmoke: 'Chạy thử',
         runCancel: 'Huỷ',
@@ -366,7 +368,7 @@ window.__ModuleLoader__.load({
         runReason: 'Lý do',
         runRefresh: 'Kiểm tra lại',
         runStale: 'Môi trường đã đổi? Kiểm tra lại trước lần chạy sau.',
-        runPartialNote: 'Task hoặc metric thiếu vẫn hiện là bị chặn/chưa chấm; không bao giờ đổi thành 0.',
+        runPartialNote: 'Metric ch\u01b0a ch\u1ea5m kh\u00f4ng t\u00ednh l\u00e0 0.',
         runResults: 'Kết quả gốc',
         runViewTable: 'Xem bảng tiêu chí bên dưới.',
       },
@@ -1600,12 +1602,12 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
 
         if (benchmarkCatalog.length > 0) {
           const rows = benchmarkCatalog.flatMap((column) =>
-            column.measures.map((definition) => {
+            column.measures.flatMap((definition) => {
               const relatedCards = benchmarkCards.filter((candidate) => candidate.benchmarkId === definition.benchmarkId);
               const card = relatedCards.find((candidate) => candidate.metrics?.some((metric) => metric.id === definition.id)) || relatedCards[0];
               const metric = card?.metrics?.find((candidate) => candidate.id === definition.id);
-              const source = metric?.source || definition.source;
-              return h(
+              if (!metric) return [];
+              return [h(
                 'tr',
                 { key: `${definition.benchmarkId}-${definition.id}` },
                 h('td', { title: metric?.evidence || '' }, `${column.label} · ${definition.label}`),
@@ -1623,8 +1625,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
                           : t('benchmarkUnscored'),
                 ),
                 h('td', null, metric?.unit || definition.unit || '—'),
-                h('td', { title: source || '' }, `${definition.nativeMetric} · ${definition.benchmark}${card?.track ? ` / ${card.track}` : ''} · ${card?.version || definition.version}`),
-              );
+              )];
             }),
           );
           body.push(h('div', { className: 'hb-section', key: 'benchmark-title' }, t('benchmarkCriteria')));
@@ -1646,7 +1647,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
               const prefix = `${card.benchmark}${card.track ? ` / ${card.track}` : ''} · ${t('benchmarkUsage')}: `;
               const key = `usage-${card.benchmarkId}-${card.track || ''}-${card.runId}`;
               if (!usage) {
-                return h('p', { className: 'hb-note', key }, `${prefix}${t('benchmarkUsageUnavailable')}`);
+                return null;
               }
               const cost = Number.isFinite(usage.costUsd)
                 ? `$${usage.costUsd.toFixed(6)} (${usage.costBasis === 'provider-reported' ? t('benchmarkCostProvider') : t('benchmarkCostEstimate')})`
@@ -1663,7 +1664,9 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
               return h('p', { className: 'hb-note', key }, `${prefix}${detail}`);
             }),
           );
-          body.push(
+          if (rows.length === 0) {
+            body.push(h('p', { className: 'hb-note', key: 'benchmark-empty' }, t('benchmarkEmpty')));
+          } else body.push(
             h(
               'div',
               { className: 'hb-table-wrap', key: 'benchmark-table-wrap' },
@@ -1679,7 +1682,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
                     h('th', null, t('benchmarkCriterion')),
                     h('th', { className: 'hb-num' }, t('benchmarkValue')),
                     h('th', null, t('benchmarkUnit')),
-                    h('th', null, t('benchmarkBasis')),
                   ),
                 ),
                 h('tbody', null, ...rows),
