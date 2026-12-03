@@ -267,6 +267,7 @@ export function normalizeBenchmarkResult(input) {
       officialTotalTasks: input.scope.officialTotalTasks,
     },
     metrics,
+    usage: normalizeUsage(input.usage),
     tasks,
     source: benchmark.source,
     startedAt: typeof input.startedAt === 'string' ? input.startedAt : null,
@@ -274,6 +275,61 @@ export function normalizeBenchmarkResult(input) {
     importedAt: new Date().toISOString(),
     note: 'Native benchmark values are preserved independently; no cross-benchmark composite is calculated.',
   };
+}
+
+function normalizeUsage(input) {
+  if (input === null || input === undefined) return null;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('benchmark usage must be an object or null');
+  const integerFields = ['trials', 'trialsWithUsage', 'sessions', 'requests', 'inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens', 'totalTokens'];
+  const usage = { source: typeof input.source === 'string' ? input.source : 'unknown' };
+  for (const key of integerFields) {
+    const value = input[key];
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error(`benchmark usage ${key} must be a non-negative integer`);
+    usage[key] = value;
+  }
+  if (usage.trialsWithUsage > usage.trials) throw new Error('benchmark usage trialsWithUsage cannot exceed trials');
+  if (usage.totalTokens !== usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens) {
+    throw new Error('benchmark usage totalTokens must equal the sum of its token buckets');
+  }
+  if (input.costUsd !== null && input.costUsd !== undefined && (typeof input.costUsd !== 'number' || !Number.isFinite(input.costUsd) || input.costUsd < 0)) {
+    throw new Error('benchmark usage costUsd must be a non-negative number or null');
+  }
+  usage.costUsd = input.costUsd ?? null;
+  if (input.costBasis !== null && input.costBasis !== undefined && !['provider-reported', 'configured-price-estimate'].includes(input.costBasis)) {
+    throw new Error(`unsupported benchmark usage costBasis: ${String(input.costBasis)}`);
+  }
+  usage.costBasis = input.costBasis ?? null;
+  usage.models = Array.isArray(input.models)
+    ? input.models.map((row) => {
+        if (!row || typeof row !== 'object' || typeof row.model !== 'string') throw new Error('benchmark usage model rows must identify a model');
+        const model = {
+          provider: typeof row.provider === 'string' ? row.provider : null,
+          model: row.model,
+          inputTokens: usageInteger(row.inputTokens, 'model inputTokens'),
+          cacheReadTokens: usageInteger(row.cacheReadTokens, 'model cacheReadTokens'),
+          cacheWriteTokens: usageInteger(row.cacheWriteTokens, 'model cacheWriteTokens'),
+          outputTokens: usageInteger(row.outputTokens, 'model outputTokens'),
+          requests: usageInteger(row.requests, 'model requests'),
+          totalTokens: usageInteger(row.totalTokens, 'model totalTokens'),
+          ...(typeof row.reportedCostUsd === 'number' && Number.isFinite(row.reportedCostUsd) && row.reportedCostUsd >= 0
+            ? { reportedCostUsd: row.reportedCostUsd, reportedCostRequests: usageInteger(row.reportedCostRequests, 'reportedCostRequests') }
+            : {}),
+        };
+        if (model.totalTokens !== model.inputTokens + model.cacheReadTokens + model.cacheWriteTokens + model.outputTokens) {
+          throw new Error(`benchmark usage model ${model.model} totalTokens must equal the sum of its token buckets`);
+        }
+        if (model.reportedCostRequests !== undefined && model.reportedCostRequests > model.requests) {
+          throw new Error(`benchmark usage model ${model.model} reportedCostRequests cannot exceed requests`);
+        }
+        return model;
+      })
+    : [];
+  return usage;
+}
+
+function usageInteger(value, label) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`benchmark usage ${label} must be a non-negative integer`);
+  return value;
 }
 
 function normalizeComponent(value) {

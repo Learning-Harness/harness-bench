@@ -7,9 +7,12 @@
  * `collect` implementation is still provided because an operator may have run
  * the official job outside the plugin and want to import its artifacts.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { benchmarkManifest } from '../manifests.js';
 import { readHarborJob, groupTrials, rewardMap } from './harbor-result.js';
 import { buildHarborResult, fullScope, metric } from './harbor-common.js';
+import { aggregateHarborUsage } from './harbor-usage.js';
 
 function blockedExecute(manifest, extra) {
   return {
@@ -43,6 +46,51 @@ function assertJob(jobDir) {
   return job;
 }
 
+function latestHarborJob(root, depth = 0, found = []) {
+  if (!root || depth > 7 || !fs.existsSync(root)) return found;
+  const parsed = readHarborJob(root);
+  if (parsed.trials.length > 0) {
+    found.push({ dir: root, finishedAt: Date.parse(parsed.job?.finished_at ?? '') || 0 });
+    return found;
+  }
+  let entries = [];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return found;
+  }
+  for (const entry of entries) if (entry.isDirectory()) latestHarborJob(path.join(root, entry.name), depth + 1, found);
+  return found;
+}
+
+function workBuddyTrackResult({ manifest, track, jobDir, runId, config }) {
+  const job = assertJob(jobDir);
+  const groups = groupTrials(job.trials);
+  const scored = groups.filter((group) => group.status === 'scored');
+  const rewards = groups.map((group) => group.meanReward).filter((value) => Number.isFinite(value));
+  const score = rewards.length ? mean(rewards) * 100 : null;
+  const id = track === 'code' ? 'code_task_pass_rate' : track === 'web' ? 'web_rubric_score' : track === 'office' ? 'office_score' : 'security_task_reward';
+  return buildHarborResult({
+    manifest,
+    trials: job.trials,
+    job: job.job,
+    groups,
+    runId,
+    scope: fullScope(manifest.dataset.tracks[track], groups),
+    metrics: [metric(id, score, {
+      status: score === null ? 'unscored' : 'scored',
+      numerator: scored.length,
+      denominator: groups.length,
+      evidence: `WorkBuddy ${track} track: mean official task reward × 100. Tracks are never averaged together.`,
+    })],
+    model: config.benchmark.model,
+    track,
+    requiredMetrics: [id],
+    harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+    usage: aggregateHarborUsage(job.trials, config),
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* SWE-bench Pro V2                                                    */
 /* ------------------------------------------------------------------ */
@@ -58,8 +106,9 @@ export function createSweBenchAdapter() {
         'The plugin ships a patch-capture agent, but no LockedDshAgent validated against the V2 offline protocol; the authoritative score requires the official patch-replay regrade.',
       );
     },
-    async collect({ jobDir, runId, config }) {
+    async collect({ jobDir, runId, config, execution }) {
       const job = assertJob(jobDir);
+      const usageJob = execution?.agentJobDir ? assertJob(execution.agentJobDir) : job;
       const groups = groupTrials(job.trials);
       const scored = groups.filter((group) => group.status === 'scored');
       const resolved = scored.filter((group) => group.successes > 0).length;
@@ -94,6 +143,7 @@ export function createSweBenchAdapter() {
           model: config.benchmark.model,
           requiredMetrics: ['resolved_rate'],
           harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+          usage: aggregateHarborUsage(usageJob.trials, config),
         }),
       ];
     },
@@ -146,6 +196,7 @@ export function createJobBenchAdapter() {
           model: config.benchmark.model,
           requiredMetrics: ['weighted_task_score'],
           harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+          usage: aggregateHarborUsage(job.trials, config),
         }),
       ];
     },
@@ -211,6 +262,7 @@ export function createWorkBuddyAdapter() {
             track,
             requiredMetrics: [id],
             harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+            usage: aggregateHarborUsage(job.trials.filter((trial) => trackOf(trial.task_name) === track), config),
           }),
         );
       }

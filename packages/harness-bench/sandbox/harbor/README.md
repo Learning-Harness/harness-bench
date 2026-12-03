@@ -19,8 +19,9 @@ This is the integration boundary used by the plugin's `ready` adapter:
 
 - **Input**: Harbor passes the task instruction to `run()`. The task workspace
   is the process working directory unless `HB_TASK_WORKDIR` overrides it.
-- **Runtime pin**: `HB_DSH_VERSION` (default `0.2.2-rc.5`) and `HB_DSH_NODE`
-  (default `24.11.0`). Both are recorded in the run manifest by the plugin.
+- **Runtime pin**: `HB_DSH_VERSION` (default `0.2.2-rc.5`), `HB_DSH_NODE`
+  (default `24.11.0`), and the sidecar installer's pnpm `11.9.0` are pinned by
+  the agent.
 - **Model**: `HB_DSH_MODEL`, or the model Harbor parsed from `-m`. The agent
   writes `$HOME/.dsh/profiles/headless/cordis.patch.yml` with the
   `agent-default-model` row; only the `deepseek-official` provider (API-key
@@ -30,7 +31,18 @@ This is the integration boundary used by the plugin's `ready` adapter:
   never echoed. A missing key makes DSH exit with `MISSING_CREDENTIAL`; the
   trial is failed, not scored.
 - **Output**: DSH writes its normal session log and final answer inside the
-  container; the task verifier decides the trial reward.
+  container; the task verifier decides the trial reward. A tool-free local DSH
+  bundle records provider usage per session at
+  `/logs/agent/harness-bench-usage.json`; Harbor copies the token totals and
+  report metadata into that trial's result. It adds no model-facing tools and
+  does not change the prompt or verifier.
+- **Usage and cost**: input, cache-read, cache-write and output tokens remain
+  separate in the benchmark result, with total tokens equal to their sum.
+  Provider-reported cost is used only when present for every request;
+  otherwise the adapter estimates cost only when usage covers every trial and
+  each model has an exact entry in top-level `prices`. Unknown prices remain
+  unavailable rather than using the generic wildcard rate. The result includes
+  `trials`, `trialsWithUsage` and `sessions` so incomplete usage coverage is visible.
 - **Network**: the task's own `task.toml` / Harbor policy applies. The agent
   does not add network access.
 

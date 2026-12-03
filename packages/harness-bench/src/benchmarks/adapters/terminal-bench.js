@@ -13,6 +13,7 @@ import { runProcess } from '../process.js';
 import { cachePaths } from '../provision.js';
 import { passAtK, readHarborJob, groupTrials, harborPassAtK } from './harbor-result.js';
 import { buildHarborResult, fullScope, metric } from './harbor-common.js';
+import { aggregateHarborUsage } from './harbor-usage.js';
 
 const ID = 'terminal-bench-2.1';
 
@@ -108,6 +109,7 @@ export function createTerminalBenchAdapter() {
           requiredMetrics: ['accuracy'],
           datasetRevision: lockRevision(job.lock) ?? manifest.dataset.revision,
           harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+          usage: aggregateHarborUsage(job.trials, config),
         }),
       ];
     },

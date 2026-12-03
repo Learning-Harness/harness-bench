@@ -308,6 +308,16 @@ The flow is:
 4. **Normalize** — the adapter reads the official artifacts, groups trials by task, and emits one normalized scorecard per benchmark (and one per WorkBuddy track). `normalizeBenchmarkResult` rejects an undeclared metric, a missing core metric, inconsistent coverage, or a full-scope claim without the official task population.
 5. **Persist** — `~/.dsh/harness-bench/benchmark-runs/<runId>/manifest.json` records the pins, preflight snapshot, per-benchmark status, command, job directory, log path and result ids. Native results are saved through the existing benchmark-results store, so the panel's one criteria table updates.
 
+Each Harbor trial also carries a separate `usage` record sourced from DSH's
+provider usage events. Input, cache-read, cache-write and output tokens are
+kept as separate buckets; `totalTokens` is their sum. This is operational
+efficiency data and is never folded into a benchmark's native score. Cost uses
+provider-reported values only when they cover every request; otherwise it is
+estimated only from an exact model price configured in top-level `prices`.
+Estimates are shown only when usage exists for every trial and every model has
+an exact configured price. If coverage or pricing is incomplete, `costUsd`
+stays `null`; `trials`, `trialsWithUsage`, and `sessions` show usage coverage.
+
 #### Adapter status
 
 | Benchmark | Adapter route | Status |
@@ -328,8 +338,9 @@ official task count and scoring every task can be labelled complete.
 
 `sandbox/harbor/dsh_agent.py` subclasses Harbor's `BaseInstalledAgent`:
 
-- `install()` puts Node 24.9+ and `@deepseek-ai/dsh` at the pinned version inside the task container;
+- `install()` puts Node 24.9+, `@deepseek-ai/dsh`, and the pinned pnpm package needed to install the local sidecar inside the task container;
 - `run()` writes the headless profile overlay and the provider key outside the task workspace (`$HOME/.dsh/.env`, mode 600), sends the task on stdin, and runs `dsh --profile headless --json --permission-mode workspace-write --approval-policy never -`;
+- a bundled DSH sidecar listens to committed session usage events, writes one aggregate JSON file under `/logs/agent`, and adds no tools to the benchmark agent;
 - the task's verifier runs after DSH exits. A failed install/run is reported as a failed trial, never as a zero reward.
 
 This is the answer to "how does DSH act inside the runner's sandbox": DSH is the
