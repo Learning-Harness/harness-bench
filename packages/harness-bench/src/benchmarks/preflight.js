@@ -80,6 +80,7 @@ async function networkProbe(url, timeoutMs) {
 /**
  * @param {object} options
  * @param {object} options.config resolved plugin config
+ * @param {object} [options.dshRoute] provider/model detected from the active DSH session
  * @param {string[]} [options.benchmarkIds]
  * @param {Function} [options.exec] override command runner (tests)
  * @param {Function} [options.probeNetwork] override network probe (tests)
@@ -189,14 +190,15 @@ export async function runPreflight(options) {
   }
   shared.push(check('disk', 'Free disk space', freeGb === null ? 'warn' : 'ok', freeGb === null ? 'could not read' : `${freeGb} GB free at the cache root`, freeGb === null ? 'Check free space on the cache volume before provisioning.' : null));
 
-  const model = config.benchmark.model;
+  const dshRoute = options.dshRoute ?? null;
+  const model = dshRoute?.model || config.benchmark.model;
   shared.push(
     check(
       'model',
       'Benchmark model',
       typeof model === 'string' && model.trim() ? 'ok' : 'blocked',
-      typeof model === 'string' && model.trim() ? model.trim() : 'not configured',
-      'Set benchmark.model (for example "deepseek/deepseek-chat") in the plugin config.',
+      typeof model === 'string' && model.trim() ? `${dshRoute?.provider ? `${dshRoute.provider} / ` : ''}${model.trim()}` : 'not configured',
+      dshRoute?.model ? 'Detected from the active DSH session.' : 'Select a model in DSH and run a task so Harness Bench can detect it.',
     ),
   );
 
@@ -211,14 +213,32 @@ export async function runPreflight(options) {
     ),
   );
 
-  const credentials = credentialPresence([config.benchmark.credentials.modelEnv, 'DEEPSEEK_API_KEY'], env);
+  const credentialNames = dshRoute?.provider
+    ? [dshRoute.credentialRef].filter(Boolean)
+    : [...new Set([config.benchmark.credentials.modelEnv, 'DEEPSEEK_API_KEY'])];
+  const credentials = credentialPresence(credentialNames, env);
+  const routeCompatible = !dshRoute?.provider || ['openai-completions', 'anthropic-messages'].includes(dshRoute.api);
   shared.push(
     check(
       'credential-model',
       'Model credential',
-      credentials.present.length > 0 ? 'ok' : 'blocked',
-      credentials.present.length > 0 ? `present: ${credentials.present.join(', ')}` : `missing: ${credentials.missing.join(', ')}`,
-      'Export the provider key for the benchmark model. The value is never written to a run log.',
+      dshRoute?.provider
+        ? dshRoute.configured && dshRoute.credentialAvailable !== false && routeCompatible ? 'ok' : 'blocked'
+        : credentials.present.length > 0 ? 'ok' : 'blocked',
+      dshRoute?.provider && !routeCompatible
+        ? `detected ${dshRoute.provider}; DSH API adapter "${dshRoute.api ?? 'unknown'}" is not supported by the Harbor agent`
+        : dshRoute?.configured && dshRoute.credentialAvailable !== false
+        ? `configured in DSH: ${dshRoute.credentialRef}`
+        : dshRoute?.provider && dshRoute.credentialAvailable === false
+        ? `DSH credential is saved, but the credential service did not provide it to this run`
+        : credentials.present.length > 0 ? `present: ${credentials.present.join(', ')}` : `missing: ${credentials.missing.join(', ')}`,
+      dshRoute?.provider && !routeCompatible
+        ? 'Use a DSH provider configured for OpenAI Completions or Anthropic Messages.'
+        : dshRoute?.configured && dshRoute.credentialAvailable !== false
+        ? `Detected DSH credential for ${dshRoute.provider}.`
+        : dshRoute?.provider && dshRoute.credentialAvailable === false
+        ? `Check DSH credential access for ${dshRoute.credentialRef}; no key value was displayed.`
+        : `Set ${credentialNames.join(' or ')} in the benchmark runner environment.`,
     ),
   );
 
@@ -236,6 +256,7 @@ export async function runPreflight(options) {
   );
 
   const benchmarks = {};
+  const routeAwareAdapters = new Set(['terminal-bench-2.1', 'swe-bench-pro-v2']);
   for (const id of selected) {
     const manifest = benchmarkManifest(id);
     const checks = [...shared];
@@ -247,6 +268,11 @@ export async function runPreflight(options) {
       checks.push(check('support', 'Adapter status', 'ok', 'ready', null));
     } else {
       checks.push(check('support', 'Adapter status', 'blocked', manifest.support.state, manifest.support.reason));
+    }
+    if (dshRoute?.provider && !routeAwareAdapters.has(id)) {
+      checks.push(check('model-provider', 'Provider compatibility', 'blocked', `${manifest.name} adapter does not yet pass the active DSH provider route to its evaluator.`, 'Use Terminal-Bench 2.1 or SWE-bench Pro V2 with the detected DSH route, or configure the adapter-specific provider separately.'));
+    } else if (dshRoute?.provider && !routeCompatible) {
+      checks.push(check('model-provider', 'Provider compatibility', 'blocked', `${dshRoute.provider} uses unsupported DSH API adapter "${dshRoute.api ?? 'unknown'}".`, 'Use a provider configured for OpenAI Completions or Anthropic Messages.'));
     }
     for (const command of manifest.requires.commands) {
       if (command === 'docker' || command === 'git' || command === 'uv' || command === 'bash') continue;
@@ -331,6 +357,13 @@ export async function runPreflight(options) {
   const sharedBlockers = shared.filter((item) => item.status === 'blocked').map((item) => item.id);
   return {
     checkedAt: new Date().toISOString(),
+    activeModel: dshRoute ? {
+      status: dshRoute.status,
+      provider: dshRoute.provider,
+      model: dshRoute.model,
+      credentialRef: dshRoute.credentialRef,
+      configured: dshRoute.configured,
+    } : null,
     platform: `${platform}-${os.arch()}`,
     freeGb,
     shared,

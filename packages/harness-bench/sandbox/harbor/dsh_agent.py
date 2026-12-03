@@ -8,8 +8,9 @@ Pin the runtime with the environment variables below (the plugin sets them):
 
   HB_DSH_VERSION   @deepseek-ai/dsh version, default 0.2.2-rc.5
   HB_DSH_NODE      Node.js version, default 24.11.0
-  HB_DSH_MODEL     model id, optional; defaults to the headless profile model
-  DEEPSEEK_API_KEY provider key, read from the Harbor agent environment
+  HB_DSH_MODEL     model id selected by the DSH host
+  HB_DSH_PROVIDER_CONFIG base64 JSON containing the selected DSH provider config
+  <provider apiKeyEnv> provider key, read from Harbor's agent environment
 
 The key is kept in the agent process environment and is never written into the
 task container filesystem. If Harbor does not forward the key, DSH exits with
@@ -106,11 +107,46 @@ pnpm --version
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
-        # The model id is parsed by Harbor from -m; fall back to the headless
-        # profile default when the adapter did not supply one.
+        # Harbor passes the route chosen by the DSH host as agent environment.
         model = (os.environ.get("HB_DSH_MODEL") or getattr(self, "model_name", None) or "").strip()
-        model = model.split("/", 1)[-1] if model else ""
-        model_line = f"    model: {shell_quote(model)}\n" if model else ""
+        provider = (os.environ.get("HB_DSH_PROVIDER") or "deepseek-official").strip()
+        provider_patch = os.environ.get("HB_DSH_PROVIDER_CONFIG", "")
+        if provider_patch:
+            try:
+                route = json.loads(base64.b64decode(provider_patch, validate=True).decode("utf-8"))
+                provider_config = route["providerConfig"]
+                provider = route["provider"]
+                model = route["model"]
+                patch = [
+                    {
+                        "id": "llm-pi-ai",
+                        "name": "@deepseek-ai/dsh-llm-pi-ai",
+                        "config": {"providers": {provider: provider_config}},
+                    },
+                    {
+                        "id": "agent-default-model",
+                        "name": "@deepseek-ai/dsh-agent-default-model",
+                        "config": {"provider": provider, "model": model},
+                    },
+                    {
+                        "id": "harness-bench-usage-capture",
+                        "config": {"outputFile": "/logs/agent/harness-bench-usage.json"},
+                    },
+                ]
+                patch_yaml = json.dumps(patch, separators=(",", ":"))
+            except (ValueError, KeyError, TypeError) as error:
+                raise RuntimeError("invalid DSH provider route passed by Harness Bench") from error
+        else:
+            # Compatibility path for explicitly configured DeepSeek runs.
+            model_line = f"    model: {shell_quote(model)}\n" if model else ""
+            patch_yaml = f"""- id: agent-default-model
+  config:
+    provider: deepseek-official
+{model_line}
+- id: harness-bench-usage-capture
+  config:
+    outputFile: /logs/agent/harness-bench-usage.json
+"""
         encoded = base64.b64encode(instruction.encode("utf-8")).decode("ascii")
         # Write the profile overlay and the credential file outside the task
         # workspace, then run DSH with the instruction on stdin.
@@ -118,13 +154,7 @@ pnpm --version
 set -eu
 mkdir -p "$HOME/.dsh/profiles/headless"
 cat > "$HOME/.dsh/profiles/headless/cordis.patch.yml" <<'YAML'
-- id: agent-default-model
-  config:
-    provider: deepseek-official
-{model_line}
-- id: harness-bench-usage-capture
-  config:
-    outputFile: /logs/agent/harness-bench-usage.json
+{patch_yaml}
 YAML
 printf '%s' '{encoded}' | base64 -d > /tmp/hb-instruction.txt
 cd "${{HB_TASK_WORKDIR:-$PWD}}"

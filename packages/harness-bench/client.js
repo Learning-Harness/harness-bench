@@ -188,6 +188,7 @@ window.__ModuleLoader__.load({
         runReady: 'ready',
         runScope: 'Scope',
         runModel: 'Model',
+        activeModel: 'Detected DSH model',
         runChecks: 'Preflight blockers',
         runNoBlockers: 'No blocking preflight check.',
         runReason: 'Reason',
@@ -363,6 +364,7 @@ window.__ModuleLoader__.load({
         runReady: 'sẵn sàng',
         runScope: 'Phạm vi',
         runModel: 'Model',
+        activeModel: 'Model DSH đã nhận diện',
         runChecks: 'Điểm chặn trước khi chạy',
         runNoBlockers: 'Không có kiểm tra nào chặn.',
         runReason: 'Lý do',
@@ -1560,6 +1562,9 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
                   h('span', null, `${t('runChecks')}: `, h('b', { className: uniqueBlockers.length ? 'hb-badge-bad' : 'hb-badge-ok' }, uniqueBlockers.length ? String(uniqueBlockers.length) : '0')),
                   h('span', null, 'Disk: ', h('b', null, preflight.freeGb == null ? '—' : `${preflight.freeGb} GB`)),
                   h('span', null, 'Checked: ', h('b', null, preflight.checkedAt ? new Date(preflight.checkedAt).toLocaleTimeString() : '—')),
+                  preflight.activeModel?.provider && preflight.activeModel?.model
+                    ? h('span', null, `${t('activeModel')}: `, h('b', null, `${preflight.activeModel.provider} / ${preflight.activeModel.model}`))
+                    : null,
                 )
               : null,
             run

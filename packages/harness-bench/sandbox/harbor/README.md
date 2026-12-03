@@ -10,8 +10,8 @@ This is the integration boundary used by the plugin's `ready` adapter:
 | Benchmark | Route |
 | --- | --- |
 | Terminal-Bench 2.1 | `harbor run -d terminal-bench/terminal-bench-2-1 -a dsh_agent:DshAgent ...` |
-| SWE-bench Pro V2 | needs a `LockedDshAgent` that captures `model.patch` under the V2 offline protocol (not shipped) |
-| JobBench | Harbor route can import this class, but the judge route is not yet verified |
+| SWE-bench Pro V2 | DSH agent captures `model.patch`; the official PatchReplayAgent re-grades it |
+| JobBench | adapter uses its own model connection; active DSH route is not passed through yet |
 | WorkBuddy-Bench | the upstream harness registry has no DSH entry |
 | Harvey LAB | lab-core owns its agent loop; use an output-import adapter instead |
 
@@ -22,14 +22,15 @@ This is the integration boundary used by the plugin's `ready` adapter:
 - **Runtime pin**: `HB_DSH_VERSION` (default `0.2.2-rc.5`), `HB_DSH_NODE`
   (default `24.11.0`), and the sidecar installer's pnpm `11.9.0` are pinned by
   the agent.
-- **Model**: `HB_DSH_MODEL`, or the model Harbor parsed from `-m`. The agent
-  writes `$HOME/.dsh/profiles/headless/cordis.patch.yml` with the
-  `agent-default-model` row; only the `deepseek-official` provider (API-key
-  route) is configured. Other providers need their own profile overlay.
-- **Credential**: `DEEPSEEK_API_KEY` from the Harbor agent environment. It is
-  written to `$HOME/.dsh/.env` with mode 600, outside the task workspace, and
-  never echoed. A missing key makes DSH exit with `MISSING_CREDENTIAL`; the
-  trial is failed, not scored.
+- **Model and provider**: Harness Bench reads the route from the latest live
+  DSH session, looks up its provider settings with secrets redacted, then
+  builds a temporary headless profile overlay for the Harbor task. The current
+  bridge supports DSH `openai-completions` and `anthropic-messages` providers.
+- **Credential**: Harness Bench resolves the selected provider's credential
+  through the DSH Credentials service and forwards it to the Harbor agent for
+  that run. It is not written into the task workspace, run manifest, or logs.
+  If DSH cannot provide the credential, preflight blocks the run without
+  displaying the key.
 - **Output**: DSH writes its normal session log and final answer inside the
   container; the task verifier decides the trial reward. A tool-free local DSH
   bundle records provider usage per session at
@@ -60,9 +61,9 @@ Not verified here:
 
 - a real Harbor job on a Linux Docker host (this workspace has no running
   Docker daemon and no provider key);
-- Harbor's credential forwarding for a custom agent (the resolver may require
-  the agent to declare `MODEL_CONNECTION`; the current class relies on
-  `DEEPSEEK_API_KEY` being forwarded and documents that failure mode);
+- Harbor's credential forwarding for arbitrary custom providers on a real
+  Docker host; verify this path with the intended provider before relying on
+  it for a full evaluation;
 - the exact task working directory for every Harbor dataset (override with
   `HB_TASK_WORKDIR` if a task starts elsewhere).
 

@@ -12,6 +12,7 @@ import { benchmarkManifest, BENCHMARK_MANIFESTS, manifestIdentity, resolveTempla
 import { cachePaths, provisionBenchmark } from './provision.js';
 import { runPreflight } from './preflight.js';
 import { collectSecretValues, redactDeep } from './redact.js';
+import { harborRouteEnv } from './dsh-route.js';
 import { slug, stamp } from '../util.js';
 
 const BENCH_ORDER = BENCHMARK_MANIFESTS.map((item) => item.id);
@@ -86,6 +87,9 @@ export class BenchmarkRunner {
 
     const runId = `bench-${stamp()}-${Math.random().toString(36).slice(2, 6)}`;
     const now = this.clock().toISOString();
+    const dshRoute = input.dshRoute ?? null;
+    const routeEnv = harborRouteEnv(dshRoute, input.dshCredential);
+    if (input.dshCredential) this.secrets = collectSecretValues(process.env, [...this.secrets, input.dshCredential]);
     const run = {
       runId,
       state: 'preflight',
@@ -93,7 +97,8 @@ export class BenchmarkRunner {
       finishedAt: null,
       scope,
       includePreview,
-      model: this.config.benchmark.model ?? null,
+      model: dshRoute?.model ?? this.config.benchmark.model ?? null,
+      provider: dshRoute?.provider ?? null,
       dshVersion: this.config.benchmark.agent?.dshVersion ?? null,
       note: 'Native benchmark values are preserved independently; no cross-benchmark composite is calculated.',
       benchmarks: ids.map((id) => {
@@ -119,16 +124,17 @@ export class BenchmarkRunner {
     this.runStore.save(run);
     // Return immediately; the panel polls status. The promise is retained so
     // tests can await completion without changing the HTTP contract.
-    this.done = this.execute(run).catch((error) => this.failRun(run, error));
+    this.done = this.execute(run, { dshRoute, routeEnv }).catch((error) => this.failRun(run, error));
     return { run: this.current, done: this.done };
   }
 
-  async execute(run) {
+  async execute(run, { dshRoute = null, routeEnv = null } = {}) {
     const preflight = await this.preflight({
       config: this.config,
       benchmarkIds: run.benchmarks.map((item) => item.id),
       includePreview: run.includePreview,
       env: process.env,
+      dshRoute,
     });
     this.runStore.savePreflight(run.runId, redactDeep(preflight, this.secrets));
     this.setRun(run, { state: 'provisioning' });
@@ -186,6 +192,7 @@ export class BenchmarkRunner {
       this.update(run, entry, { status: 'running' });
       let execution;
       try {
+        const runSecrets = [...this.secrets, routeEnv?.credential].filter(Boolean);
         execution = await adapter.execute({
           config: this.config,
           runId: run.runId,
@@ -193,7 +200,9 @@ export class BenchmarkRunner {
           signal: this.controller.signal,
           log,
           manifest,
-          secrets: this.secrets,
+          secrets: runSecrets,
+          dshRoute,
+          routeEnv,
         });
       } catch (error) {
         this.update(run, entry, { status: 'failed', reason: `runner error: ${String(error?.message ?? error)}`, finishedAt: this.clock().toISOString() });
@@ -214,7 +223,7 @@ export class BenchmarkRunner {
 
       this.update(run, entry, { status: 'collecting', command: execution.command ?? null, jobDir: execution.jobDir ?? null });
       try {
-        const results = await adapter.collect({ jobDir: execution.jobDir, runId: run.runId, config: this.config, execution });
+        const results = await adapter.collect({ jobDir: execution.jobDir, runId: run.runId, config: this.config, execution, routeEnv });
         if (!Array.isArray(results) || results.length === 0) throw new Error('adapter produced no result');
         const savedIds = [];
         for (const result of results) {

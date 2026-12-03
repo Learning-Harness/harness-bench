@@ -102,10 +102,13 @@ export function createSweBenchAdapter() {
   return {
     id: manifest.id,
     manifest,
-    async execute({ config, runId, scope, signal, log, secrets = [], run = runProcess }) {
+    async execute({ config, runId, scope, signal, log, secrets = [], run = runProcess, dshRoute = null, routeEnv = null }) {
       const paths = cachePaths(config, manifest.id);
-      const modelKey = process.env.DEEPSEEK_API_KEY;
-      if (!modelKey) return blockedExecute(manifest, 'DEEPSEEK_API_KEY is required for the locked DSH agent.');
+      const modelKey = routeEnv?.credential ?? process.env.DEEPSEEK_API_KEY;
+      const modelEnv = routeEnv?.credentialEnv ?? 'DEEPSEEK_API_KEY';
+      const model = routeEnv?.model ?? config.benchmark.model;
+      if (!modelKey) return blockedExecute(manifest, 'The active DSH provider credential is unavailable to the benchmark runner.');
+      if (dshRoute?.provider && !routeEnv) return blockedExecute(manifest, 'The active DSH provider route cannot be passed to Harbor.');
       const stem = `hb-${String(runId).replace(/[^a-zA-Z0-9-]+/g, '-').slice(-32)}-swe`;
       const agentJob = `${stem}-agent`;
       const regradeJob = `${stem}-regrade`;
@@ -141,15 +144,15 @@ export function createSweBenchAdapter() {
         '-a',
         'dsh_agent:DshAgent',
         '-m',
-        config.benchmark.model,
+        model,
         '--ak',
         'disallowed_tools=WebFetch,WebSearch',
         '--ae',
-        `DEEPSEEK_API_KEY=${modelKey}`,
+        `${modelEnv}=${modelKey}`,
         '--ae',
         'HB_CAPTURE_PATCH=1',
-        '--allow-agent-host',
-        'api.deepseek.com',
+        ...(routeEnv ? ['--ae', `HB_DSH_PROVIDER=${routeEnv.provider}`, '--ae', `HB_DSH_MODEL=${routeEnv.model}`, '--ae', `HB_DSH_PROVIDER_CONFIG=${routeEnv.providerPatch}`] : []),
+        ...(routeEnv?.host ? ['--allow-agent-host', routeEnv.host] : ['--allow-agent-host', 'api.deepseek.com']),
         '--job-name',
         agentJob,
         '-o',
@@ -198,7 +201,7 @@ export function createSweBenchAdapter() {
         command: 'uvx harbor run <locked DSH agent phase>; uvx harbor run <official patch replay phase>',
       };
     },
-    async collect({ jobDir, runId, config, execution }) {
+    async collect({ jobDir, runId, config, execution, routeEnv = null }) {
       const job = assertJob(jobDir);
       const usageJob = execution?.agentJobDir ? assertJob(execution.agentJobDir) : job;
       const groups = groupTrials(job.trials);
@@ -232,7 +235,7 @@ export function createSweBenchAdapter() {
           runId,
           scope: fullScope(manifest.dataset.totalTasks, groups),
           metrics,
-          model: config.benchmark.model,
+          model: routeEnv?.model ?? config.benchmark.model,
           requiredMetrics: ['resolved_rate'],
           harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
           usage: aggregateHarborUsage(usageJob.trials, config),
