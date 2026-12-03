@@ -121,7 +121,7 @@ window.__ModuleLoader__.load({
         freshTokens: 'Fresh tokens',
         peakContext: 'Peak',
         capability: 'Harness capability',
-        capabilityHint: 'What this harness log records (tokens, calls, logging…). Same for every session of one harness: it compares harnesses, not sessions.',
+        capabilityHint: 'Harness log coverage: tokens, calls, events, and logging. This describes the log, not the task score.',
         capabilityNote: 'A property of the harness, not of this session.',
         declared: 'declared, not scored',
         gaps: 'Not recorded',
@@ -177,7 +177,6 @@ window.__ModuleLoader__.load({
         benchmarkBasis: 'Measure / source',
         benchmarkUnscored: 'Not scored',
         benchmarkFailed: 'Failed',
-        benchmarkNotRun: 'Not run',
         benchmarkNotReported: 'Not reported',
         runTitle: 'Official benchmark runs',
         runHint: 'Check readiness, then run the evaluator to record its metrics.',
@@ -330,7 +329,7 @@ window.__ModuleLoader__.load({
         freshTokens: 'Token mới',
         peakContext: 'Đỉnh',
         capability: 'Năng lực harness',
-        capabilityHint: 'Log của harness ghi lại được gì (token, call, logging…). Giống nhau với mọi phiên của một harness: để so harness, không để chấm phiên.',
+        capabilityHint: 'Thông tin này mô tả log harness ghi nhận, không phải điểm riêng của task.',
         capabilityNote: 'Đặc tính của harness, không phải của phiên này.',
         declared: 'khai báo, không tính điểm',
         gaps: 'Log chưa ghi',
@@ -386,7 +385,6 @@ window.__ModuleLoader__.load({
         benchmarkBasis: 'Chỉ số / nguồn',
         benchmarkUnscored: 'Chưa chấm',
         benchmarkFailed: 'Lỗi khi chấm',
-        benchmarkNotRun: 'Chưa chạy',
         benchmarkNotReported: 'Không có trong kết quả',
         runTitle: 'Chạy benchmark chính thức',
         runHint: 'Ki\u1ec3m tra \u0111i\u1ec1u ki\u1ec7n r\u1ed3i ch\u1ea1y evaluator \u0111\u1ec3 ghi nh\u1eadn ch\u1ec9 s\u1ed1.',
@@ -915,8 +913,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
     }
 
     // ---- Charts --------------------------------------------------------
-    // Palette: validated categorical slots 1-5 (light + dark steps), status
-    // colors reserved for alerts and errors. Text stays in DSH text tokens.
     const TOKEN_SERIES = [
       { key: 'cacheRead', label: 'cache', color: 'var(--hb-s1)' },
       { key: 'fresh', label: 'input', color: 'var(--hb-s2)' },
@@ -1008,12 +1004,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       return h(
         'figure',
         { className: 'hb-fig' },
-        h(
-          'figcaption',
-          { className: 'hb-fig-title' },
-          t('chartContext'),
-          h('span', { className: 'hb-fig-max' }, contextWindow ? `${t('window')} ${compactNumber(contextWindow)}` : t('noWindow')),
-        ),
+        h('figcaption', { className: 'hb-fig-title' }, t('chartContext'), h('span', { className: 'hb-fig-max' }, contextWindow ? `${t('window')} ${compactNumber(contextWindow)}` : t('noWindow'))),
         h(
           'div',
           { className: 'hb-area', onMouseLeave: () => setHover(null) },
@@ -1228,8 +1219,9 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       useEffect(() => {
         loadSaved();
         loadLive();
+        loadBoard();
         loadBenchmark();
-      }, [loadSaved, loadLive, loadBenchmark]);
+      }, [loadSaved, loadLive, loadBoard, loadBenchmark]);
 
       useEffect(() => {
         if (!live || liveTurns < 0) return undefined;

@@ -213,6 +213,10 @@ export function compactScorecard(scorecard) {
       weight: dimension.weight,
       // What the log lacks, so the panel can say why a dimension lost points.
       gaps: (dimension.checks ?? []).filter((item) => item.status === 'fail' || item.status === 'warn').map((item) => ({ id: item.id, label: item.label, detail: item.detail ?? '' })),
+      // Raw observations used by the live panel; scores remain backend-only here.
+      checks: ['tokens', 'logging', 'calls', 'reproducibility'].includes(id)
+        ? (dimension.checks ?? []).map((item) => ({ id: item.id, status: item.status, label: item.label, detail: item.detail ?? '' }))
+        : undefined,
     };
   }
   return {
@@ -221,7 +225,10 @@ export function compactScorecard(scorecard) {
     harness: scorecard.harness,
     composite: scorecard.composite,
     figures: scorecard.figures,
+    plugins: scorecard.plugins ?? null,
+    harnessScore: scorecard.harnessScore ?? null,
     capability: scorecard.capability,
+    benchmarkOutcomes: scorecard.benchmarkOutcomes ?? null,
     dimensions,
     totals: scorecard.totals,
     flags: (scorecard.flags ?? []).slice(0, SUMMARY_FLAGS),

@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 /**
- * Stand-in for `dsh --profile headless --json -` used by the runner test.
+ * Stand-in for `dsh --profile <name> --json -` used by the runner test.
+ * Profile `headless` is plain DSH; any other profile stands for a team's
+ * plugin set: it offers two extra tools (team_search, team_index) and calls
+ * team_search once, so plugin attribution can be tested.
  * Reads the task on stdin, optionally "fixes" the workspace (FAKE_DSH_FIX=1),
  * writes a DSH v4 session log under FAKE_DSH_SESSIONS, and emits the
  * headless NDJSON stream (session … final).
@@ -9,7 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
-if (!args.includes('--json') || args[args.indexOf('--profile') + 1] !== 'headless' || args[args.length - 1] !== '-') {
+const profile = args[args.indexOf('--profile') + 1];
+if (!args.includes('--json') || args.indexOf('--profile') < 0 || !profile || args[args.length - 1] !== '-') {
   process.stderr.write(`dsh: usage: unexpected argv ${JSON.stringify(args)}\n`);
   process.exit(1);
 }
@@ -42,9 +46,18 @@ const records = [
   ev('tool/result', { turn: 1, step: 1, message: { role: 'tool', source: { kind: 'tool', callId: 'c2' }, content: [{ type: 'text', text: 'ok' }], isError: false } }),
   ev('tool/call', { turn: 1, step: 1, callId: 'c3', name: 'shell', arguments: '{"command":"node test/sum.test.js","again":true}' }),
   ev('tool/result', { turn: 1, step: 1, message: { role: 'tool', source: { kind: 'tool', callId: 'c3' }, content: [{ type: 'text', text: 'all assertions passed' }], isError: false } }),
+  ...(profile === 'headless' ? [] : teamPlugin()),
   ev('step/end', { turn: 1, step: 1 }),
   ev('turn/end', { turn: 1, reason: { kind: 'completed' } }),
 ];
+function teamPlugin() {
+  return [
+    ev('request/header', { header: { config: { model: 'fake-model' }, tools: ['shell', 'edit', 'team_search', 'team_index'].map((name) => ({ name, description: name, parameters: { type: 'object' } })) } }),
+    ev('tool/call', { turn: 1, step: 1, callId: 'c4', name: 'team_search', arguments: '{"query":"sum"}' }),
+    ev('tool/result', { turn: 1, step: 1, message: { role: 'tool', source: { kind: 'tool', callId: 'c4' }, content: [{ type: 'text', text: 'src/sum.js:1 export function sum' }], isError: false } }),
+  ];
+}
+
 const dir = path.join(process.env.FAKE_DSH_SESSIONS, '--fake-cwd--', sessionId);
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'session.v4.jsonl'), records.map((r) => JSON.stringify(r)).join('\n') + '\n');

@@ -1,5 +1,11 @@
 # Harness Bench
 
+## Cài từ GitHub
+
+Trong **Plugins → Add plugin**, nhập `https://github.com/Learning-Harness/harness-bench` vào **Package / plugin**. Để **Registry** ở mặc định npmjs (`https://registry.npmjs.org/`); URL GitHub chỉ dùng làm spec package, không phải địa chỉ registry.
+
+Nếu gặp `ERR_PNPM_FETCH_404` với URL dạng `https://github.com/Learning-Harness/harness-bench/@deepseek-ai%2F...`, Registry trên máy đó đang trỏ nhầm vào repo GitHub. Đặt **Registry** thành `https://registry.npmjs.org/` và thử cài lại. Đây là setting theo từng máy của DSH/pnpm, không nằm trong cấu hình plugin/repo. `No authorization header was set` ở URL sai này không tự nó có nghĩa là thiếu quyền GitHub.
+
 Chấm điểm một bộ **agent harness** (DSH, Claude Code, Codex, CodeBuddy, hoặc runner tự viết) ở những thứ harness *tự làm*: quản lý token, ghi log, trực quan hóa, và gọi tool/skill/plugin.
 
 Đây là bộ khung: engine chạy được ngay, mỗi phần mở rộng được bằng một file.
@@ -25,12 +31,12 @@ Cảnh báo live (ngưỡng lấy từ `thresholds` và `live`):
 | --- | --- | --- |
 | `context-pressure` / `context-critical` | context ≥ `thresholds.contextPressure` / ≥ 95% | warn / error |
 | `cache-low` | sau ≥ 3 bước, cache hit < `thresholds.cacheHitRate` | warn |
-| `step-heavy` | một bước dùng > `thresholds.tokensPerStep` token | warn |
-| `tokens-per-call` | sau ≥ 5 call, token/tool call > `thresholds.tokensPerToolCall` | warn |
+| `step-heavy` | một bước dùng > `thresholds.tokensPerStep` **token mới** (input + cache write + output, không tính cache read); nếu phần lớn là input không được cache thì báo là **cache miss** | warn |
+| `tokens-per-call` | sau ≥ 5 call, token mới / tool call > `thresholds.tokensPerToolCall` | warn |
 | `tool-loop` | cùng tool + cùng tham số lặp `live.repeatCallAlert` lần liên tiếp | warn |
 | `error-streak` | `live.errorStreakAlert` tool result lỗi liên tiếp | error |
 | `error-rate` | sau ≥ 5 call, tỉ lệ lỗi > `thresholds.toolErrorRate` | warn |
-| `turn-error` | lượt kết thúc với lỗi | error |
+| `turn-error` | lượt kết thúc với lỗi; ghi mã và thông báo lỗi (bỏ request id), cùng một lỗi lặp lại được gộp thành một dòng có số lần | error |
 
 ### Biểu đồ
 
@@ -49,7 +55,8 @@ Rê chuột (hoặc focus bằng bàn phím) lên một bước để đọc s�
 
 - **Log gốc**: DSH luôn lưu (`~/.dsh/sessions/…`), nên mọi phiên đều chấm lại được bất cứ lúc nào bằng `harness_bench_scan`.
 - **Run đã chấm**: mỗi lần `harness_bench_scan`, `harness_bench_run`, `harness_bench_scan source="live"` hoặc `live.saveOnDispose` lưu `scorecard.json`, và scorecard giờ có thêm **`timeline`**: chuỗi số liệu theo bước, cảnh báo, số call/lỗi theo loại. Với log DSH, timeline được tính bằng **chính projection live** chạy lại trên log, nên số trên run đã lưu khớp với số đã thấy lúc chạy. Với harness khác, timeline được dựng từ run đã chuẩn hóa.
-- **Live chưa lưu**: số liệu projection chỉ là trạng thái hiển thị của phiên. Muốn mỗi phiên tự thành một run khi đóng, bật `live.saveOnDispose: true`.
+- **Tự lưu khi phiên đóng**: mặc định `live.saveOnDispose: true`, phiên nào có ít nhất một lượt kết thúc sẽ tự thành một run khi đóng (cùng scorecard, bảng plugin, cảnh báo, report). Đặt `false` nếu chỉ muốn lưu khi gọi tool.
+- **Tab "Run đã lưu"** trên panel hiện run phiên hoặc run task lưu gần nhất (kết quả chấm dự án chỉ hiện khi chưa có run nào khác, vì nó không nói gì về plugin), kèm loại (chấm phiên, chấm task, chấm dự án), đối tượng, thời điểm và dòng "phiên này / không phải phiên này". Nút ở thanh trạng thái chỉ nói về phiên đang mở (Q nếu chạy task, số lượt lỗi nếu là phiên chat), không lấy điểm của run đã lưu.
 
 Panel dưới ô soạn tin hiện: chấm trạng thái (xanh/vàng/đỏ), khối **Trực tiếp · phiên này**, rồi bảng điểm của phiên tại cuối lượt gần nhất (khi chưa có thì hiện lần chạy đã lưu gần nhất).
 
@@ -61,7 +68,7 @@ harness_bench_scan  source="live"               # lưu phiên hoạt động g�
 harness_bench_scan  source="live:<sessionId>"   # lưu đúng phiên đó
 ```
 
-Route chỉ đọc: `GET /harness-bench/api/live`. Cấu hình `live.saveOnDispose: true` để tự lưu run khi phiên đóng.
+Route chỉ đọc: `GET /harness-bench/api/live`. Run được tự lưu khi phiên đóng (`live.saveOnDispose`, mặc định bật).
 
 Giới hạn của Live: run live không có sha256 file nên check hash nguồn của chiều `reproducibility` không pass; phiên đã chạy trước khi plugin nạp được seed lại từ lịch sử của session, còn nếu không đọc được lịch sử thì run được đánh dấu *partial*; số event giữ lại mỗi phiên bị giới hạn bởi `live.maxEvents`.
 
@@ -140,6 +147,8 @@ Bảng điểm không gộp mọi thứ thành một con số. Nó trả lời b
 | --- | --- | --- | --- |
 | **Điểm task Q** (`composite`) | Harness có làm xong việc không? | Chỉ khi task được **chạy bằng runner** | `Q = g · Σ wᵢ·xᵢ` trên workspace cuối (xem dưới) |
 | **Số liệu phiên** (`figures`) | Phiên chạy tốn bao nhiêu, lỗi bao nhiêu? | Mọi phiên | Số thô, không chấm ngưỡng |
+| **Plugin** (`plugins`) | Plugin nào được dùng, dùng có ổn không? | Mọi phiên | Số thô theo từng plugin |
+| **Điểm harness** (`harnessScore`) | Bộ harness (DSH + plugin) vận hành tốt không? | Phiên có ≥ 5 tool call | Dùng plugin 40% · ổn định 35% · hiệu quả 25% |
 | **Năng lực harness** (`capability`) | Log của harness ghi lại được gì? | Mọi phiên | Checklist 5 chiều có trọng số |
 
 **Phiên chat thường không được chấm điểm** (`composite.kind = "observed"`, `score = null`). Một phiên không có task thì không có đáp án để so, nên mọi điểm A/B cho nó chỉ đo "log đầy đủ" chứ không đo "làm tốt". Bản cũ cho một phiên 4/6 lượt lỗi 93,8 điểm (A) và một phiên rỗng 64,3 điểm; bản này cho cả hai "không chấm điểm" và đưa số lượt lỗi lên đầu.
@@ -165,6 +174,36 @@ Khi chạy lặp (`repeat`) hoặc khi leaderboard gộp nhiều run cùng task,
 
 `figures` gồm: lượt xong/lượt lỗi (`turn/end` có `reason.kind = "error"`), tool call và tỉ lệ tool lỗi, chuỗi lỗi liên tiếp dài nhất, retry, kết quả tool bị ghi lặp, số step/request, **token mới** (input + cache write + output) tách khỏi cache read, cache hit, context đỉnh và chi phí ước tính. Giống Harness-Bench, đây là các cột đặt cạnh điểm, không quy thành điểm. Khác Harness-Bench ở chỗ tách token mới khỏi cache read: phiên DSH dài chủ yếu là cache read, gộp vào thì chi phí trông lớn gấp hàng chục lần.
 
+### Plugin
+
+Một harness dựng trên DSH là DSH cộng một tập plugin (và skill, MCP). `plugins` trả lời "plugin của nhóm có được dùng không, và dùng ra sao", chỉ từ log:
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| `plugins[]` | Mỗi plugin: `calls`, `errors`, `errorRate`, `avgMs` (thời gian trung bình), `resultTokens` (kích thước kết quả trả về, ~4 byte/token), `tools` |
+| `unused` | Plugin có tool được gửi cho model (`request/header.tools`) nhưng không được gọi lần nào |
+| `share` | Tỉ lệ lần gọi tool là của plugin, so với tool có sẵn của DSH |
+
+Log DSH không ghi tool nào thuộc plugin nào, nên chủ sở hữu lấy từ `taxonomy` trong config (ví dụ `^cordis_` → `dsh-tool-cordis`). Tool không khớp quy tắc nào được gộp theo tiền tố tên (`team_search`, `team_index` → `team`) và đánh dấu `unattributed`; plugin của nhóm vẫn hiện ra mà không cần cấu hình. Muốn đặt tên rõ hơn, thêm `taxonomy.toolOwners: { "team_search": "team-search-plugin" }`. Tool có sẵn của DSH (read, edit, shell, subagent…) không tính là plugin. Skill hiện theo tên (`skill:<tên>`).
+
+Bảng này là số thô; điểm harness (dưới) dùng lại các số này.
+
+### Điểm harness
+
+Chấm **bộ harness**, không chấm nội dung công việc: không kiểm câu trả lời hay code có đúng không. Mỗi phiên có ≥ 5 tool call (không tính tool của chính Harness Bench) được chấm ba phần, mỗi phần 0–100:
+
+| Phần | Trọng số | Tính từ |
+| --- | ---: | --- |
+| Dùng plugin (`adoption`) | 40% | 60% × (số plugin cài có được gọi / số plugin cài) + 40% × min(1, tỉ lệ lần gọi đi qua plugin/skill ÷ 25%). Không có plugin nào ⇒ 0 |
+| Ổn định (`reliability`) | 35% | 40% × (1 − tỉ lệ lỗi của plugin) + 30% × (1 − tỉ lệ lỗi của mọi tool) + 30% × tỉ lệ lượt xong. Lượt lỗi do tài khoản hoặc mạng (`QUOTA`, `Insufficient Balance`, xác thực, rate limit, timeout, huỷ) không tính |
+| Hiệu quả (`efficiency`) | 25% | 50% × min(1, cache hit ÷ 60%) + 30% × (1 − tỉ lệ gọi lặp y hệt liền nhau ÷ 20%) + 20% × (1 − (chuỗi lỗi dài nhất − 1) ÷ 4) |
+
+Bộ plugin của phiên là các plugin có tool được gửi cho model (hoặc được gọi, nếu log không ghi tool gửi đi). Plugin cài thêm mà không dùng làm giảm điểm "dùng plugin", nên cài thừa bị trừ.
+
+**Gộp nhiều phiên**: tab **Các harness** trên panel, route `GET /harness-bench/api/harnesses` và tool `harness_bench_harnesses` gộp các phiên đã lưu theo **bộ plugin** (log DSH không ghi tên profile; run chạy bằng runner thì giữ tên `dsh:<profile>` làm nhãn). Điểm mỗi bộ là trung bình các phiên được chấm; một bộ chỉ được xếp hạng khi có ≥ 3 phiên (`minSessions`). Mặc định chỉ tính harness DSH (run của Claude Code hay log khác bị bỏ, `all: true` để thêm vào). Phiên được lưu nhiều lần chỉ tính một lần, lấy bản có nhiều tool call nhất; chấm dự án không tính. Skill đã dùng được ghi cạnh tên bộ (`+ 2 skill`) nhưng không tách bộ, vì skill thay đổi theo từng phiên. Điểm được tính lại từ `run.json` nên run lưu bằng bản cũ cũng vào bảng.
+
+Giới hạn: đây là số liệu quan sát. Nhóm làm việc khó hơn có thể lỗi nhiều hơn mà harness không kém hơn; một phiên lẻ nói ít, nên chỉ so khi đủ phiên. Plugin được gọi nhiều cũng chưa chắc đã giúp; muốn biết chắc thì so với DSH gốc trên cùng task (xem "So profile" dưới). Bảng chỉ thấy phiên lưu trên máy đang chạy.
+
 ### Năng lực harness
 
 Câu hỏi ở đây là "log có ghi lại không", không phải "phiên chạy có tốt không". Mỗi tiêu chí kiểm **giá trị**, không chỉ kiểm có trường đó hay không: tổng token phải khớp tổng các phần, một trường không có trong log khác với một trường bằng 0.
@@ -173,15 +212,15 @@ Câu hỏi ở đây là "log có ghi lại không", không phải "phiên chạ
 | --- | --- | ---: | --- |
 | `tokens` | Usage từng step (tính điểm theo tỉ lệ, step lỗi cũng tính), tách cache, tổng khớp các phần, token suy luận tách riêng, chi phí do harness ghi (không phải ước tính), token theo từng tool call, cửa sổ context | 30% | usage từng step |
 | `logging` | Log có cấu trúc, timestamp, seq liền mạch, tool call ↔ result, lỗi của tool **và** của lượt có mã lỗi, retry, compaction, approval thật (cấu hình policy không tính), diff, thời điểm bắt đầu/kết thúc step, thời gian từng chunk stream, prompt | 30% | có cấu trúc, timestamp, pairing, prompt |
-| `calls` | Tên tool, tham số, kết quả, độ trễ, quy kết nguồn, skill/MCP/plugin/subagent | 25% | có tên tool |
-| `reproducibility` | Tên + version harness, provider/model, cwd, sha256 nguồn, cửa sổ thời gian, cấu hình request, danh sách tool gửi cho model, system prompt, liên kết task | 15% | harness + route |
+| `calls` | Tên tool, tham số, kết quả, độ trễ, **log tự ghi** tool thuộc plugin/MCP nào, tên skill | 25% | có tên tool |
+| `reproducibility` | Tên harness, **phiên bản build** của harness (không phải phiên bản định dạng log), provider/model, cwd, cửa sổ thời gian, cấu hình request, danh sách tool gửi cho model, system prompt, liên kết task | 15% | tên harness + route |
 | `visualization` | Có panel token/cost, card tool, diff, timeline, context meter, view compaction | **0%** (chỉ hiện, đánh dấu `*`) | không |
 
-`visualization` không tính điểm vì nó chỉ dựa vào khai báo trong config (`harnessUi`), plugin không nhìn thấy giao diện. Các tiêu chí cần đọc từng trường của log (tổng khớp, token suy luận, chi phí, token theo tool call, thời gian stream, cấu hình request…) là `n/a` với adapter không đọc được mức đó (hiện chỉ adapter DSH đọc được).
+`visualization` không tính điểm vì nó chỉ dựa vào khai báo trong config (`harnessUi`), plugin không nhìn thấy giao diện. Cùng lý do, các check mà chính plugin tự làm ra không tính điểm: gán tool cho plugin bằng `taxonomy` (đoán theo tên, chỉ dùng cho bảng Plugin), sha256 của file log, "adapter đọc được định dạng này", và số tool khác nhau trong phiên (hành vi của phiên, không phải năng lực của log). Các tiêu chí cần đọc từng trường của log (tổng khớp, token suy luận, chi phí, token theo tool call, thời gian stream, cấu hình request…) là `n/a` với adapter không đọc được mức đó (hiện chỉ adapter DSH đọc được).
 
 Các check hiệu suất cũ (cache hit, áp lực context, token mỗi step/tool call, tỉ lệ tool lỗi) đã chuyển sang `figures`. Với một định dạng log, điểm này gần như cố định, nên dùng nó để **so harness**, không để chấm phiên. Trên panel, phần này nằm trong một mục gập lại, kèm danh sách những gì log chưa ghi.
 
-Với log DSH v4 (phiên 4695a464), điểm năng lực là **88,5**. Ba thứ DSH chưa ghi: token suy luận tách khỏi output, chi phí thực bị tính, và token theo từng tool call. Bản trước cho 99,2 vì tính cả 10 điểm visualization khai báo, đếm `approval/policy` như một lần xin duyệt, và không có ba tiêu chí trên.
+Với log DSH v4 (phiên 4695a464), điểm năng lực là **81,7**. Năm thứ DSH chưa ghi: token suy luận tách khỏi output, chi phí thực bị tính, token theo từng tool call, tool nào thuộc plugin nào, và phiên bản build của DSH. Hai mục cuối quan trọng nhất khi đánh giá plugin của các nhóm. Các bản trước cho 99,2 rồi 88,5 vì tính cả visualization khai báo, đếm `approval/policy` như một lần xin duyệt, coi phiên bản định dạng log là phiên bản harness, và chấm việc gán plugin do chính taxonomy của plugin này đoán.
 
 **Chain rule:** một chiều có check bắt buộc fail thì chiều đó bằng 0.
 
@@ -197,6 +236,16 @@ Với log DSH v4 (phiên 4695a464), điểm năng lực là **88,5**. Ba thứ D
 2. chạy `dsh --profile headless --json --permission-mode workspace-write --approval-policy never -` trong thư mục đó, prompt đi qua stdin;
 3. chấm từng case của task trên workspace cuối, so với workspace gốc (lệnh test, nội dung file, file không được sửa, câu trả lời cuối);
 4. tìm log session theo `sessionId` mà luồng NDJSON trả về, tính Q, số liệu phiên và năng lực harness; prompt được runner xác nhận (`task.prompt` pass).
+
+### So profile
+
+Một bộ harness là một profile DSH. `profile: "team-a"` (hoặc `--profile team-a` ở CLI) chạy task bằng profile đó; run được ghi là harness `dsh:team-a` nên leaderboard tách riêng từng profile. Để so với DSH gốc:
+
+```
+node bin/run-task.mjs 03-multi-step-edit --compare headless,team-a --config runner.json
+```
+
+CLI chạy lần lượt từng profile trên cùng task và in bảng: Q, số lần đạt, số lượt, tool call, tool lỗi, tỉ lệ plugin, token mới, chi phí, plugin đã dùng, plugin cài mà không dùng. `--json` in dữ liệu đầy đủ. Mỗi profile chạy 1 lần nên kết quả có dao động; thêm `--repeat 3` để lấy trung bình.
 
 `repeat: k` (hoặc `--repeat k` ở CLI, tối đa 20) chạy task k lần nối tiếp và báo Mean Q, R0.8, R1 kèm khoảng tin cậy 95%. Harness-Bench chạy mỗi tổ hợp một lần; lặp lại giúp thấy độ dao động của chính harness. CLI thoát mã 0 chỉ khi mọi lần chạy đều đạt.
 
@@ -458,6 +507,7 @@ Thêm harness mới: tạo `src/adapters/<id>.js` export `{ id, detect(records),
 | `harness_bench_scan` | Chấm một log chạy (mặc định `source: "latest"` = session DSH mới nhất; `"live"` / `"live:<id>"` = phiên đang chạy) |
 | `harness_bench_project` | Chấm một dự án đã xong: Harness Evidence + Harness Effectiveness |
 | `harness_bench_report` | Trả Markdown của một run/audit đã lưu (mặc định mới nhất) |
+| `harness_bench_harnesses` | Xếp hạng các bộ harness (bộ plugin) theo điểm harness, gộp từ các phiên đã lưu |
 | `harness_bench_leaderboard` | Bảng xếp hạng, tách riêng chế độ run và project |
 | `harness_bench_list_suites` | Liệt kê suite/task và adapter |
 | `harness_bench_benchmark_criteria` | Catalog tiêu chí benchmark và nguồn evaluator |
@@ -496,7 +546,7 @@ Thêm harness mới: tạo `src/adapters/<id>.js` export `{ id, detect(records),
         office_render: dsh-tool-office
 ```
 
-Các khóa khác: `dataDir` (mặc định là thư mục bundle), `routePath` (mặc định `/harness-bench/api`), `maxSourceBytes`, `maxToolCalls`, `sessionsDir`, và `live` (`enabled` true, `maxEvents` 20000, `saveOnDispose` false, `repeatCallAlert` 3, `errorStreakAlert` 3).
+Các khóa khác: `dataDir` (mặc định là thư mục bundle), `routePath` (mặc định `/harness-bench/api`), `maxSourceBytes`, `maxToolCalls`, `sessionsDir`, và `live` (`enabled` true, `maxEvents` 20000, `saveOnDispose` true, `repeatCallAlert` 3, `errorStreakAlert` 3).
 
 `prices` chỉ để ước tính chi phí, không phải hóa đơn.
 

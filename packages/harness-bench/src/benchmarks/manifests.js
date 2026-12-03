@@ -107,9 +107,9 @@ export const BENCHMARK_MANIFESTS = [
     docs: 'https://labs.scale.com/leaderboard/swe_bench_pro_public_v2?tab=full',
     license: 'Upstream repository terms',
     support: {
-      state: 'ready',
+      state: 'preview',
       reason:
-        'Runs the official two-phase V2 protocol: DSH runs with network limited to the DeepSeek endpoint, captures model.patch, and the pinned PatchReplayAgent re-grades it on a pristine task image. A real-task smoke is still needed on a configured Modal host before reporting results.',
+        'V2 is a locked protocol: the agent phase is offline, the agent must capture model.patch, and the score comes from replaying that patch on a pristine image. The plugin has the official commands and a patch-capture path, but a DSH locked agent has not been validated against a real V2 task, so an official claim is gated.',
     },
     dataset: {
       kind: 'git',
@@ -123,11 +123,11 @@ export const BENCHMARK_MANIFESTS = [
     },
     runner: {
       name: 'Harbor (Modal)',
-      version: '0.22.0',
+      version: HARBOR_VERSION,
       install: [
         {
           label: 'Install Harbor with Modal',
-          command: ['uvx', '--from', 'harbor[modal]==0.22.0', 'harbor', '--version'],
+          command: ['uv', 'tool', 'install', 'harbor[modal]>=0.22'],
           timeoutMs: 20 * 60 * 1000,
         },
         {
@@ -201,9 +201,9 @@ export const BENCHMARK_MANIFESTS = [
     docs: 'https://workbuddybench.com/',
     license: 'Tencent license',
     support: {
-      state: 'ready',
+      state: 'preview',
       reason:
-        'Registers DSH as a custom Harbor harness through WorkBuddy-Bench configs, downloads and checksum-verifies the pinned track archives, and invokes the official runner/evaluator separately for Code, Web, Office, and Security. A real-task smoke is still needed before reporting results.',
+        'The official framework resolves a job to one entry in its own harness registry and runs it through Harbor. DSH is not in that registry, so the plugin can prepare the pinned dataset but cannot honestly label a run as a WorkBuddy result until the harness entry is installed and validated.',
     },
     dataset: {
       kind: 'huggingface',
@@ -238,15 +238,6 @@ export const BENCHMARK_MANIFESTS = [
           label: 'Install the framework',
           command: ['bash', '-lc', 'cd "{repo}" && uv sync'],
           timeoutMs: 30 * 60 * 1000,
-        },
-        {
-          label: 'Extract the pinned WorkBuddy dataset archives',
-          command: [
-            'bash',
-            '-lc',
-            'set -euo pipefail; cd "{repo}"; mkdir -p datasets; for subset in code web office sec; do name="wb-bench-$subset-v1.0"; archive="{dataset}/$name.tar.gz"; test -f "$archive" || { echo "missing pinned archive: $archive" >&2; exit 1; }; grep "  $name.tar.gz$" "{dataset}/SHA256SUMS" | (cd "{dataset}" && sha256sum -c -); if [ -d "datasets/$name" ]; then echo "keep existing dataset $name"; continue; fi; stage="$(mktemp -d)"; tar -xzf "$archive" -C "$stage"; test -d "$stage/$name"; mv "$stage/$name" "datasets/$name"; rm -rf "$stage"; done',
-          ],
-          timeoutMs: 60 * 60 * 1000,
         },
       ],
     },
@@ -285,13 +276,12 @@ export const BENCHMARK_MANIFESTS = [
     docs: 'https://job-bench.github.io/',
     license: 'Upstream repository terms',
     support: {
-      state: 'ready',
+      state: 'preview',
       reason:
-        'Uses JobBench’s official Harbor route with a custom DSH installed agent and the benchmark’s xAI Grok judge. The judge key and model key are passed only to the runner process/container. A real-task smoke is still needed before reporting results.',
+        'The Harbor route can hand an arbitrary agent to its evaluator, but the judge (xAI grok-4.3) needs a separate key and the DSH agent path has not been exercised on a real task. The adapter therefore prepares and validates the dataset but refuses to label a run official until that path is verified.',
     },
     dataset: {
       kind: 'huggingface',
-      provisionedByRunner: true,
       id: 'JobBench/job-bench',
       revision: '63da70a21cd45caaa3fb0769701fe0c1bbff58de',
       url: 'https://huggingface.co/datasets/JobBench/job-bench',
@@ -316,7 +306,7 @@ export const BENCHMARK_MANIFESTS = [
         },
         {
           label: 'Prepare Harbor route and datasets',
-          command: ['bash', '-lc', 'cd "{repo}" && ./harbor/setup.sh --revision "{datasetRevision}"'],
+          command: ['bash', '-lc', 'cd "{repo}" && ./harbor/setup.sh'],
           timeoutMs: 60 * 60 * 1000,
         },
       ],

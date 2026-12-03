@@ -158,14 +158,6 @@ cat > "$HOME/.dsh/profiles/headless/cordis.patch.yml" <<'YAML'
 YAML
 printf '%s' '{encoded}' | base64 -d > /tmp/hb-instruction.txt
 cd "${{HB_TASK_WORKDIR:-$PWD}}"
-set +e
-if [ "${{HB_CAPTURE_PATCH:-0}}" = "1" ]; then
-  timeout --signal=TERM --kill-after=30s 2900s dsh --profile headless --json --permission-mode workspace-write --approval-policy never - < /tmp/hb-instruction.txt
-  dsh_status=$?
-  mkdir -p /logs/agent
-  git diff --binary > /logs/agent/model.patch
-  exit "$dsh_status"
-fi
 exec dsh --profile headless --json --permission-mode workspace-write --approval-policy never - < /tmp/hb-instruction.txt
 """
         await self.exec_as_agent(environment, command=script)

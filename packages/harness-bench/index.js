@@ -44,6 +44,10 @@ export function apply(ctx, config) {
     ctx.effect(() => ctx.tools.register(definition));
   }
   ctx.inject(['webServer'], (webCtx) => {
+    // DSH Desktop loads its static dsh-app:// document and receives these
+    // startup globals through the structured injection table. tapIndex below
+    // remains as the compatibility path for ordinary served pages.
+    engine.registerIndexInjections(webCtx);
     const dispose = engine.serve(webCtx.webServer);
     webCtx.effect(() => dispose);
   });

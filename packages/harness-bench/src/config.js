@@ -29,12 +29,13 @@ export const DEFAULT_TAXONOMY = {
         'team_task_update',
         'workflow',
         'Task',
+        'list_subagent_models',
       ],
       category: 'subagent',
     },
     { match: '^cordis_', category: 'plugin', owner: 'dsh-tool-cordis' },
     { match: '^harness_bench_', category: 'bench', owner: 'harness-bench' },
-    { tools: ['plugin_manager'], category: 'plugin', owner: 'plugin-manager' },
+    { tools: ['plugin_manager', 'plugin_market'], category: 'plugin', owner: 'plugin-manager' },
     { match: '^plugin[:_]', category: 'plugin' },
     {
       tools: [
@@ -79,6 +80,9 @@ export const DEFAULT_TAXONOMY = {
         'office_recalculate',
         'lsp',
         'read_image',
+        'working_directory',
+        'propose_action',
+        'load_workspace_dependencies',
       ],
       category: 'core',
     },
@@ -153,8 +157,9 @@ export const DEFAULT_LIVE = {
   enabled: true,
   // Events retained per live session for turn-end rescoring; older events are dropped and the run is marked partial.
   maxEvents: 20000,
-  // Persist the live scorecard as a saved run when a session is disposed.
-  saveOnDispose: false,
+  // Persist the scorecard when a session closes (after at least one turn), so
+  // every session leaves a saved run without a manual scan.
+  saveOnDispose: true,
   // Identical tool call (name + arguments) repeated this many times in a row raises a loop alert.
   repeatCallAlert: 3,
   // Consecutive failing tool results that raise an error-streak alert.

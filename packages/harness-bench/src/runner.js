@@ -32,6 +32,7 @@ export async function runTask(engine, input) {
   const config = engine.config.runner;
   const suiteId = input.suite ?? 'core';
   const task = loadTask(engine.config.dataDir, suiteId, input.task);
+  const comparison = comparisonTag(input);
   if (!task.prompt) throw new Error(`task "${task.id}" has no prompt`);
   if (!Array.isArray(config.command) || config.command.length === 0) {
     throw new Error('runner.command is not configured: set it to the dsh launcher argv, e.g. ["dsh"] or ["node","--import","tsx/esm","<repo>/apps/cli/src/bin.ts"]');
@@ -41,7 +42,9 @@ export async function runTask(engine, input) {
   if (task.workspace && fs.existsSync(task.workspace)) fs.cpSync(task.workspace, workDir, { recursive: true });
 
   const [command, ...prefix] = config.command;
-  const args = [...prefix, '--profile', config.profile, '--json'];
+  // A team's harness is a DSH profile (its plugin set); input.profile overrides the configured one.
+  const profile = typeof input.profile === 'string' && input.profile.trim() ? input.profile.trim() : config.profile;
+  const args = [...prefix, '--profile', profile, '--json'];
   if (config.permissionMode) args.push('--permission-mode', config.permissionMode);
   if (config.approvalPolicy) args.push('--approval-policy', config.approvalPolicy);
   args.push('-');
@@ -65,6 +68,7 @@ export async function runTask(engine, input) {
 
   const outcome = {
     runner: 'dsh-headless',
+    profile,
     workDir,
     sessionId,
     exitCode: harness.exitCode,
@@ -90,14 +94,27 @@ export async function runTask(engine, input) {
     adapter: 'dsh',
     suite: suiteId,
     task: task.id,
-    harness: input.harness,
+    // Name the harness after its profile so the leaderboard keeps profiles apart.
+    harness: input.harness ?? (profile !== config.profile || input.profile ? `dsh:${profile}` : undefined),
     save: input.save,
     outcome,
+    comparison,
     promptHash: task.promptHash,
     notes: [`Run by harness-bench runner in ${workDir} (exit ${harness.exitCode}${harness.timedOut ? ', timed out' : ''})`],
   });
   cleanup(workDir, input.keep);
   return { ...result, outcome, logFile };
+}
+
+function comparisonTag(input) {
+  const id = typeof input.comparisonId === 'string' ? input.comparisonId.trim() : '';
+  const condition = typeof input.condition === 'string' ? input.condition.trim() : '';
+  if (!id && !condition) return null;
+  if (!id || !['control', 'harness'].includes(condition)) {
+    throw new Error('comparison runs need comparisonId and condition "control" or "harness"');
+  }
+  if (id.length > 80) throw new Error('comparisonId must be 80 characters or fewer');
+  return { id, condition };
 }
 
 /** Read the `--json` NDJSON stream: session id, final reason, answer, error. */

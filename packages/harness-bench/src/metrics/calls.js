@@ -62,27 +62,32 @@ export function evaluate(run, ctx) {
       detail: total < 3 ? 'fewer than 3 calls' : `${withDuration}/${total} calls timed (avg ${Math.round(avgDuration)} ms)`,
     }),
   );
+  // The log itself must say which plugin owns a call. The taxonomy's guess
+  // from the tool name feeds the Plugins table, but scoring it would grade
+  // this plugin's own configuration instead of the harness.
+  const capture = run.capture;
+  const extensions = calls.filter((call) => call.category !== 'core');
+  const ownedInLog = calls.filter((call) => call.loggedOwner).length;
   checks.push(
     check(
-      'calls.attributed',
-      `Tool calls are attributed to a source (${Math.round(thresholds.attributionCoverage * 100)}%)`,
-      total === 0 ? 'na' : ratio(attributed, total) >= thresholds.attributionCoverage ? 'pass' : ratio(attributed, total) >= thresholds.attributionCoverage / 2 ? 'warn' : 'fail',
-      { detail: `${attributed}/${total} calls classified; unattributed: ${topEntries(unattributedTools, 4).map((entry) => entry.name).join(', ') || 'none'}` },
+      'calls.owner-recorded',
+      'The log records which plugin / MCP server owns each tool',
+      !capture ? 'na' : extensions.length === 0 ? 'na' : ownedInLog > 0 ? (ratio(ownedInLog, extensions.length) >= 0.9 ? 'pass' : 'warn') : 'fail',
+      {
+        weight: 2,
+        detail: !capture
+          ? 'adapter cannot tell a logged owner from a guessed one'
+          : extensions.length === 0
+            ? 'no extension calls in this run'
+            : ownedInLog > 0
+              ? `${ownedInLog} calls carry their owner; ${extensions.length} non-core calls`
+              : `no call names its plugin; ${attributed}/${total} owners here are guessed from tool names (taxonomy)`,
+      },
     ),
   );
   checks.push(
     check('calls.skills', 'Skill loads are identified by name', run.skills.length === 0 ? 'na' : run.skills.every((skill) => skill.name) ? 'pass' : 'fail', {
       detail: run.skills.length === 0 ? 'no skill loaded in this run' : run.skills.map((skill) => skill.name).join(', '),
-    }),
-  );
-  checks.push(
-    check('calls.extensions', 'Plugin / MCP / subagent calls are attributed to their owner', extensionCalls.length === 0 ? 'na' : extensionAttributed.length === extensionCalls.length ? 'pass' : 'fail', {
-      detail: extensionCalls.length === 0 ? 'no extension calls in this run' : `${extensionAttributed.length}/${extensionCalls.length} extension calls attributed`,
-    }),
-  );
-  checks.push(
-    check('calls.diversity', 'The run exercises more than one tool', total < 3 ? 'na' : distinct.size >= 3 ? 'pass' : 'warn', {
-      detail: `${distinct.size} distinct tools`,
     }),
   );
 

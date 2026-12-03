@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { runProcess } from './process.js';
 import { redact } from './redact.js';
-import { DSH_VERSION, resolveTemplate } from './manifests.js';
+import { resolveTemplate } from './manifests.js';
 
 export function cachePaths(config, benchmarkId) {
   const root = config.benchmark.cacheDir;
@@ -51,60 +51,6 @@ function isGit(dir) {
   }
 }
 
-function ensureGeneratedFile(file, contents) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  if (fs.existsSync(file)) {
-    if (fs.readFileSync(file, 'utf8') !== contents) throw new Error(`generated config path already contains different content: ${file}`);
-    return;
-  }
-  fs.writeFileSync(file, contents, { flag: 'wx', mode: 0o600 });
-}
-
-function provisionWorkBuddyConfigs(repo, model) {
-  const version = DSH_VERSION;
-  const modelName = String(model ?? '').split('/').at(-1) || 'deepseek-chat';
-  const files = new Map();
-  files.set(
-    path.join(repo, 'configs', 'harnesses', 'harness-bench-dsh', '_defaults.yaml'),
-    [
-      'harness:',
-      '  name: harness-bench-dsh',
-      '  import_path: "dsh_agent:DshAgent"',
-      '  protocol: openai',
-      '  params: {}',
-      '  env: {}',
-      '',
-    ].join('\n'),
-  );
-  files.set(
-    path.join(repo, 'configs', 'harnesses', 'harness-bench-dsh', 'versions', `${version}.yaml`),
-    ['harness:', `  params:`, `    version: ${JSON.stringify(version)}`, '  env: {}', ''].join('\n'),
-  );
-  files.set(
-    path.join(repo, 'configs', 'models', 'deepseek', 'harness-bench.yaml'),
-    [
-      'model:',
-      `  name: ${JSON.stringify(modelName)}`,
-      '  protocols: [openai]',
-      '  backend_url_env: DEEPSEEK_BASE_URL',
-      '  backend_key_env: DEEPSEEK_API_KEY',
-      '',
-    ].join('\n'),
-  );
-  for (const track of ['code', 'web', 'office', 'sec']) {
-    const contents = [
-      'model: deepseek/harness-bench',
-      `harness: harness-bench-dsh/${version}`,
-      `dataset: datasets/wb-bench-${track}-v1.0/tasks`,
-      'harness_backend: local',
-      'model_connection: direct',
-      '',
-    ].join('\n');
-    files.set(path.join(repo, 'configs', 'jobs', `harness-bench-${track}.yaml`), contents);
-  }
-  for (const [file, contents] of files) ensureGeneratedFile(file, contents);
-}
-
 /**
  * @param {object} options
  * @param {object} options.manifest
@@ -135,7 +81,6 @@ export async function provisionBenchmark(options) {
     repo: paths.repo,
     dataset: paths.dataset,
     jobs: paths.jobs,
-    datasetRevision: manifest.dataset.revision,
   };
   const runStep = async (step) => {
     let command;
@@ -204,23 +149,7 @@ export async function provisionBenchmark(options) {
     }
   } else if (manifest.dataset.kind === 'huggingface') {
     const marker = readMarker(config, manifest.id);
-    const snapshotReady = marker?.revision === manifest.dataset.revision && fs.existsSync(marker.path ?? paths.dataset);
-    if (manifest.dataset.provisionedByRunner) {
-      if (snapshotReady) {
-        steps.push({ label: 'Dataset snapshot', status: 'present', detail: manifest.dataset.revision });
-      } else {
-        steps.push({ label: 'Dataset snapshot', status: 'deferred', detail: 'the pinned runner setup command fetches this revision' });
-      }
-      if (blockers.length === 0) {
-        for (const step of runnerSteps) {
-          if (snapshotReady && /prepare.*dataset/i.test(step.label)) continue;
-          if (!(await runStep(step))) break;
-        }
-      }
-      if (blockers.length === 0) {
-        fs.writeFileSync(markerFile(config, manifest.id), JSON.stringify({ id: manifest.dataset.id, revision: manifest.dataset.revision, path: paths.repo, at: new Date().toISOString() }, null, 2));
-      }
-    } else if (snapshotReady) {
+    if (marker?.revision === manifest.dataset.revision && fs.existsSync(marker.path ?? paths.dataset)) {
       steps.push({ label: 'Dataset snapshot', status: 'present', detail: manifest.dataset.revision });
     } else {
       const uvx = await run('uvx', ['--version'], { timeoutMs: 15000 });
@@ -246,22 +175,12 @@ export async function provisionBenchmark(options) {
         else fs.writeFileSync(markerFile(config, manifest.id), JSON.stringify({ id: manifest.dataset.id, revision: manifest.dataset.revision, path: paths.dataset, at: new Date().toISOString() }, null, 2));
       }
     }
-    if (blockers.length === 0 && !manifest.dataset.provisionedByRunner) {
+    if (blockers.length === 0) {
       for (const step of runnerSteps) if (!(await runStep(step))) break;
     }
   } else {
     steps.push({ label: 'Dataset snapshot', status: 'deferred', detail: 'Harbor pulls the Hub dataset; the job lock records the resolved revision.' });
     for (const step of runnerSteps) if (!(await runStep(step))) break;
-  }
-
-  if (blockers.length === 0 && manifest.id === 'workbuddy-bench-v1') {
-    try {
-      provisionWorkBuddyConfigs(paths.repo, config.benchmark.model);
-      steps.push({ label: 'Register DSH harness and per-track jobs', status: 'done', detail: 'generated configs contain variable names only; no API key is written' });
-    } catch (error) {
-      blockers.push(`WorkBuddy DSH config setup failed: ${error.message}`);
-      steps.push({ label: 'Register DSH harness and per-track jobs', status: 'failed', detail: error.message });
-    }
   }
 
   const ok = blockers.length === 0;

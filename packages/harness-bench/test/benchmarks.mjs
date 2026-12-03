@@ -16,7 +16,6 @@ import { BENCHMARKS, normalizeBenchmarkResult } from '../src/benchmarks/catalog.
 import { BENCHMARK_MANIFESTS, benchmarkManifest } from '../src/benchmarks/manifests.js';
 import { groupTrials, readHarborJob } from '../src/benchmarks/adapters/harbor-result.js';
 import { createTerminalBenchAdapter } from '../src/benchmarks/adapters/terminal-bench.js';
-import { createJobBenchAdapter, createSweBenchAdapter } from '../src/benchmarks/adapters/gated.js';
 import { runPreflight } from '../src/benchmarks/preflight.js';
 import { provisionBenchmark, cachePaths } from '../src/benchmarks/provision.js';
 import { BenchmarkRunner } from '../src/benchmarks/orchestrator.js';
@@ -147,106 +146,6 @@ await testAsync('Terminal-Bench adapter normalizes a Harbor job and marks observ
   assert.equal(result.coverage.complete, false);
   assert.equal(result.scope.fullBenchmark, false);
   assert.equal(result.tasks.length, 3);
-});
-
-await testAsync('JobBench adapter constructs the official Harbor custom-agent route', async () => {
-  const config = resolveConfig({
-    resultsDir: path.join(work, 'runs-jobbench-command'),
-    dataDir: packageRoot,
-    benchmark: { model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-jobbench-command') },
-  }, packageRoot);
-  let invocation;
-  const adapter = createJobBenchAdapter();
-  const result = await adapter.execute({
-    config,
-    runId: 'test-run',
-    scope: 'smoke',
-    run: async (command, args, options) => {
-      invocation = { command, args, options };
-      return { ok: true, code: 0, timedOut: false, aborted: false, durationMs: 1, stdout: '', stderr: '' };
-    },
-  });
-  const script = invocation.args.join(' ');
-  assert.equal(invocation.command, 'bash');
-  assert.match(script, /\.\/harbor\/eval\.sh --split main/);
-  assert.match(script, /-a 'dsh_agent:DshAgent'/);
-  assert.match(script, /-m 'deepseek\/deepseek-chat'/);
-  assert.match(script, /--ae "DEEPSEEK_API_KEY=\$DEEPSEEK_API_KEY"/);
-  assert.match(script, /--ve "JUDGE_API_KEY=\$JUDGE_API_KEY"/);
-  assert.match(script, /-l 2/);
-  assert.ok(!result.command.includes('DEEPSEEK_API_KEY='), 'command metadata never embeds the model key');
-});
-
-await testAsync('SWE-bench Pro adapter runs locked DSH and official patch replay phases', async () => {
-  const config = resolveConfig({
-    resultsDir: path.join(work, 'runs-swe-command'),
-    dataDir: packageRoot,
-    benchmark: { model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-swe-command') },
-  }, packageRoot);
-  const oldKey = process.env.DEEPSEEK_API_KEY;
-  process.env.DEEPSEEK_API_KEY = 'sk-test-swe-never-used';
-  const calls = [];
-  try {
-    const adapter = createSweBenchAdapter();
-    const result = await adapter.execute({
-      config,
-      runId: 'test-swe-run',
-      scope: 'smoke',
-      secrets: [process.env.DEEPSEEK_API_KEY],
-      run: async (command, args, options) => {
-        calls.push({ command, args, options });
-        return { ok: true, code: 0, timedOut: false, aborted: false, durationMs: 1, stdout: '', stderr: '' };
-      },
-    });
-    assert.equal(calls.length, 2);
-    assert.ok(calls.every((call) => call.command === 'uvx'));
-    assert.ok(calls[0].args.includes('DEEPSEEK_API_KEY=sk-test-swe-never-used'));
-    assert.ok(calls[0].args.includes('HB_CAPTURE_PATCH=1'));
-    assert.ok(calls[0].args.includes('api.deepseek.com'));
-    assert.ok(calls[0].args.includes('1'), 'smoke mode limits the agent phase to one task');
-    assert.ok(calls[1].args.some((arg) => arg.startsWith('source_job=')));
-    assert.match(calls[1].args.join(' '), /patch_replay:PatchReplayAgent/);
-    assert.ok(!result.command.includes('sk-test-swe-never-used'));
-  } finally {
-    if (oldKey === undefined) delete process.env.DEEPSEEK_API_KEY;
-    else process.env.DEEPSEEK_API_KEY = oldKey;
-  }
-});
-
-await testAsync('WorkBuddy adapter runs four official track jobs and keeps their results separate', async () => {
-  const config = resolveConfig({
-    resultsDir: path.join(work, 'runs-workbuddy-adapter'),
-    dataDir: packageRoot,
-    benchmark: { model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-workbuddy-adapter') },
-  }, packageRoot);
-  const manifest = benchmarkManifest('workbuddy-bench-v1');
-  const paths = cachePaths(config, manifest.id);
-  for (const track of ['code', 'web', 'office', 'sec']) {
-    fs.mkdirSync(path.join(paths.repo, 'datasets', `wb-bench-${track}-v1.0`, 'tasks', 'task-001'), { recursive: true });
-  }
-  const adapter = (await import('../src/benchmarks/adapters/gated.js')).createWorkBuddyAdapter();
-  const calls = [];
-  const execution = await adapter.execute({
-    config,
-    runId: 'wb-smoke-fixture',
-    scope: 'smoke',
-    run: async (_command, args) => {
-      calls.push(args.join(' '));
-      const jobSlug = /hb-wb-smoke-fixture-(?:code|web|office|sec)/.exec(args.join(' '))[0];
-      const configFile = path.join(paths.repo, 'configs/jobs', `${jobSlug}.yaml`);
-      const yaml = fs.readFileSync(configFile, 'utf8');
-      const resultsDir = JSON.parse(/^jobs_dir:\s*(.+)$/m.exec(yaml)[1]);
-      const jobDir = path.join(resultsDir, 'job-1');
-      harborJob(jobDir, { tasks: ['task-001'], rewards: [0.5], passAt5: 0.5 });
-      return { ok: true, code: 0, timedOut: false, aborted: false, durationMs: 1, stdout: '', stderr: '' };
-    },
-  });
-  assert.equal(execution.ok, true);
-  assert.equal(execution.workbuddyTracks.length, 4);
-  assert.equal(calls.length, 4);
-  const results = await adapter.collect({ jobDir: execution.jobDir, runId: 'wb-smoke-fixture', config, execution });
-  assert.deepEqual(results.map((result) => result.track), ['code', 'web', 'office', 'security']);
-  assert.ok(results.every((result) => result.coverage.scoredTasks === 1));
 });
 
 async function fakeExec(overrides = {}) {
@@ -489,6 +388,20 @@ await testAsync('panel write route rejects a wrong token and accepts the injecte
     },
   };
   engine.serve(fakeServer);
+  let injectBootRows;
+  engine.registerIndexInjections({
+    on(event, listener) {
+      assert.equal(event, 'webserver/index-inject');
+      injectBootRows = listener;
+      return () => {};
+    },
+  });
+  const bootRows = [];
+  injectBootRows(bootRows);
+  assert.deepEqual(bootRows, [
+    { kind: 'global', name: '__HARNESS_BENCH_API__', value: config.routePath },
+    { kind: 'global', name: '__HARNESS_BENCH_TOKEN__', value: engine.runToken },
+  ]);
   const route = routes.find((item) => item.path === `${config.routePath}/benchmark-run`);
   assert.ok(route?.handler, 'POST-capable handler route');
   const request = (method, body, headers) => {

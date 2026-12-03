@@ -55,7 +55,7 @@ Verified in this repository:
   `install` / `run` contract;
 - the install script is pinned to Node 24 and DSH `0.2.2-rc.5`;
 - the plugin's preflight checks that the file is shipped and that Docker,
-  Harbor, the model and the credential are present.
+  Harbor, the selected DSH model and its credential are available.
 
 Not verified here:
 

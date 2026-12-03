@@ -3,6 +3,7 @@
  * dsh packages), so the bundle stays dependency-free.
  */
 import { adapterIds } from './adapters/index.js';
+import { harnessLabel } from './metrics/harness.js';
 
 const TEXT_OUTPUT = { type: 'object', additionalProperties: true };
 
@@ -57,11 +58,14 @@ export function makeTools(engine) {
       'Run one benchmark task end to end: copy the task workspace to a temporary directory, run the configured harness (DSH headless) on the task prompt there, check the final workspace against the task outcome cases, and score it as Q = gate × Σ weight × passed (0–100, Harness-Bench rules). Returns the case results, Q, and the session figures. Use repeat for mean Q / R0.8 / R1 with confidence intervals. Requires runner.command in the plugin config. Slow: waits for every harness run.',
       {
         task: { type: 'string', description: 'Task id (see harness_bench_list_suites).' },
+        comparisonId: { type: 'string', description: 'Optional label shared by control and harness runs, e.g. "js-maintenance-demo".' },
+        condition: { type: 'string', enum: ['control', 'harness'], description: 'Comparison arm: "control" without the custom harness, or "harness" with it. Requires comparisonId.' },
         suite: { type: 'string', description: 'Suite id. Defaults to "core".' },
         harness: { type: 'string', description: 'Override the harness name recorded in the scorecard.' },
         keep: { type: 'boolean', description: 'Keep the temporary workspace for inspection. Defaults to false.' },
         save: { type: 'boolean', description: 'Persist the run under the results directory. Defaults to true.' },
         repeat: { type: 'number', description: 'Run the task k times (1–20) and report mean Q, R0.8 and R1 with 95% bootstrap CIs. Defaults to 1.' },
+        profile: { type: 'string', description: 'DSH profile to run (a team harness = its plugin set). Defaults to runner.profile ("headless"). The run is recorded as harness "dsh:<profile>".' },
       },
       ['task'],
       async (args) => {
@@ -141,6 +145,20 @@ export function makeTools(engine) {
           },
           '',
         );
+      },
+    ),
+    tool(
+      'harness_bench_harnesses',
+      'Rank harnesses (DSH + a plugin set) on saved sessions: do the installed plugins get used (adoption), do they work (reliability), does the session run smoothly (efficiency). Grades the harness, never the content of the work. Use to compare teams\' DSH plugin sets.',
+      {
+        minSessions: { type: 'integer', minimum: 1, description: 'Scored sessions a harness needs before it is ranked (default 3).' },
+        all: { type: 'boolean', description: 'Include saved runs of other harnesses (Claude Code, generic logs). Default: DSH only.' },
+      },
+      [],
+      async (args = {}) => {
+        const board = engine.harnessBoard({ minSessions: Number.isFinite(args.minSessions) ? args.minSessions : undefined, all: args.all === true });
+        const text = renderBoard(board);
+        return textResult({ ...board, text }, text);
       },
     ),
     tool(
@@ -348,6 +366,7 @@ function renderRunSummary(summary) {
     '',
     `Outcome: **${cases ? `Q = ${summary.composite} / 100 · ${cases.success ? 'success ✓' : 'not a success ✗'}` : 'no outcome cases'}** · harness ${outcome.completed ? 'completed' : `did not complete (${outcome.finalReason ?? `exit ${outcome.exitCode}`})`} · ${Math.round(outcome.durationMs / 1000)}s`,
   ];
+  if (summary.comparison) lines.push(`Comparison: \`${summary.comparison.id}\` · ${summary.comparison.condition}`);
   if (cases) {
     lines.push('', '| Case | Weight | Result | Detail |', '| --- | ---: | :---: | --- |');
     for (const item of cases.cases) {
@@ -396,6 +415,8 @@ function renderSummary(summary) {
   lines.push('');
   lines.push(`${headline(summary)} · adapter \`${summary.adapter}\` · run \`${summary.runId}\``);
   if (summary.figures) lines.push('', figuresLine(summary.figures));
+  if (summary.pluginUsage) lines.push('', pluginLine(summary.pluginUsage));
+  if (summary.harnessScore) lines.push('', harnessLine(summary.harnessScore));
   lines.push('');
   lines.push(`Harness capability (what the log records, not graded per session): ${summary.capability?.score ?? '—'} / 100`);
   lines.push('');
@@ -434,6 +455,7 @@ function renderRepeatSummary(summaries, aggregate) {
     '| # | Q | Success | Failed core | Failed gates | Fresh tokens | Steps |',
     '| ---: | ---: | :---: | --- | --- | ---: | ---: |',
   ];
+  if (summaries[0].comparison) lines.splice(2, 0, `Comparison: \`${summaries[0].comparison.id}\` · ${summaries[0].comparison.condition}`, '');
   summaries.forEach((summary, index) => {
     lines.push(`| ${index + 1} | ${summary.composite ?? '—'} | ${summary.success ? '✓' : '✗'} | ${summary.failedCore.join(', ') || '—'} | ${summary.failedGates.join(', ') || '—'} | ${summary.figures?.freshTokens?.toLocaleString('en-US') ?? '—'} | ${summary.figures?.steps ?? '—'} |`);
   });
@@ -454,6 +476,45 @@ function figuresLine(figures) {
     `Tool calls: ${figures.toolCalls} · errors ${figures.toolErrors} (${pct(figures.toolErrorRate)}) · longest error streak ${figures.maxErrorStreak}`,
     `Tokens: ${figures.totalTokens.toLocaleString('en-US')} total · ${figures.freshTokens.toLocaleString('en-US')} fresh · cache hit ${pct(figures.cacheHitRate)} · peak context ${pct(figures.contextPressure)}`,
   ].join('  \n');
+}
+
+function harnessLine(hs) {
+  if (!hs.scored) return `Harness score: not scored (${hs.reason})`;
+  const parts = Object.entries(hs.parts).map(([id, part]) => `${id} ${part.score ?? '—'}`).join(' · ');
+  return `Harness score (this session): **${hs.score} / 100 (${hs.grade})** · ${parts}`;
+}
+
+function renderBoard(board) {
+  const lines = ['# Harness board', ''];
+  if (board.rows.length === 0) {
+    lines.push('No saved session yet. Sessions are saved when they close, or with harness_bench_scan.');
+    return lines.join('\n');
+  }
+  lines.push(
+    `${board.sessions} saved session(s). A harness is its plugin set; it is ranked once it has ${board.minSessions} scored sessions (≥ 5 tool calls each).`,
+    '',
+    '| # | Harness | Sessions | Score | Adoption | Reliability | Efficiency | Models |',
+    '| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |',
+  );
+  let rank = 0;
+  for (const row of board.rows) {
+    const place = row.ranked ? String(++rank) : '—';
+    const score = row.score === null ? '—' : `${row.score} (${row.grade})${row.ranked ? '' : ' *'}`;
+    lines.push(`| ${place} | ${cellText(harnessLabel(row))} | ${row.scored}/${row.sessions} | ${score} | ${row.parts.adoption ?? '—'} | ${row.parts.reliability ?? '—'} | ${row.parts.efficiency ?? '—'} | ${row.models.join(', ') || '—'} |`);
+  }
+  lines.push(
+    '',
+    '\\* not ranked: fewer than ' + board.minSessions + ' scored sessions. Sessions = scored / saved.' + (board.otherHarnesses ? ` ${board.otherHarnesses} run(s) of other harnesses left out (all=true to include).` : ''),
+    'Adoption: installed plugins used and plugin share of calls. Reliability: plugin and tool errors, completed turns (quota/auth/network failures left out). Efficiency: cache hit, repeated calls, error streaks. Observational: a harder job can score lower without the harness being worse.',
+  );
+  return lines.join('\n');
+}
+
+function pluginLine(usage) {
+  if (usage.plugins.length === 0) return 'Plugins: none offered or called';
+  const used = usage.plugins.filter((item) => item.calls > 0).map((item) => `${item.name} ${item.calls}${item.errors ? ` (${item.errors} err)` : ''}`);
+  const share = usage.share === null ? '—' : `${Math.round(usage.share * 1000) / 10}%`;
+  return [`Plugins used: ${used.join(', ') || 'none'} · ${share} of tool calls`, usage.unused.length ? `Installed, never used: ${usage.unused.join(', ')}` : null].filter(Boolean).join('  \n');
 }
 
 function cellText(text) {

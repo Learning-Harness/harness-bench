@@ -7,11 +7,9 @@
  * `collect` implementation is still provided because an operator may have run
  * the official job outside the plugin and want to import its artifacts.
  */
-import { benchmarkManifest } from '../manifests.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runProcess } from '../process.js';
-import { cachePaths } from '../provision.js';
+import { benchmarkManifest } from '../manifests.js';
 import { readHarborJob, groupTrials, rewardMap } from './harbor-result.js';
 import { buildHarborResult, fullScope, metric } from './harbor-common.js';
 import { aggregateHarborUsage } from './harbor-usage.js';
@@ -254,45 +252,8 @@ export function createJobBenchAdapter() {
   return {
     id: manifest.id,
     manifest,
-    async execute({ config, runId, scope, signal, log, secrets = [], run = runProcess }) {
-      const paths = cachePaths(config, manifest.id);
-      const agent = 'dsh_agent:DshAgent';
-      const model = config.benchmark.model;
-      const job = `hb-${String(runId).replace(/[^a-zA-Z0-9-]+/g, '-').slice(-36)}-jb`.toLowerCase();
-      const taskLimit = scope === 'smoke' ? ' -l 2' : '';
-      const shellQuote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
-      const command = [
-        `cd ${shellQuote(paths.repo)} && ./harbor/eval.sh --split main -a ${shellQuote(agent)} -m ${shellQuote(model)}`,
-        `--job-name ${shellQuote(job)} --jobs-dir ${shellQuote(paths.jobs)}`,
-        `-n ${Math.max(1, Number(config.benchmark.trialConcurrency) || 1)}`,
-        '--ae "DEEPSEEK_API_KEY=$DEEPSEEK_API_KEY"',
-        '--ve "JUDGE_API_KEY=$JUDGE_API_KEY"',
-        taskLimit,
-      ].filter(Boolean).join(' ');
-      const env = {
-        PYTHONPATH: [process.env.PYTHONPATH, path.join(config.dataDir, 'sandbox', 'harbor')].filter(Boolean).join(path.delimiter),
-      };
-      log?.(`$ ./harbor/eval.sh --split main -a ${agent} -m ${model} --job-name ${job} --jobs-dir <cache> ${scope === 'smoke' ? '-l 2' : ''}`);
-      const result = await run('bash', ['-lc', command], {
-        cwd: paths.repo,
-        env,
-        timeoutMs: config.benchmark.timeoutMs,
-        signal,
-        onLine: log,
-        secrets,
-      });
-      return {
-        ok: result.ok,
-        jobDir: path.join(paths.jobs, job),
-        jobName: job,
-        timedOut: result.timedOut,
-        aborted: result.aborted,
-        code: result.code,
-        durationMs: result.durationMs,
-        stdout: result.stdout,
-        stderr: result.stderr,
-        command: `./harbor/eval.sh --split main -a ${agent} -m ${model} --job-name ${job} --jobs-dir <cache>`,
-      };
+    async execute() {
+      return blockedExecute(manifest, 'No DSH JobBench Harbor agent has been validated, and JUDGE_API_KEY is not configured.');
     },
     async collect({ jobDir, runId, config }) {
       const job = assertJob(jobDir);
@@ -353,72 +314,10 @@ export function createWorkBuddyAdapter() {
   return {
     id: manifest.id,
     manifest,
-    async execute({ config, runId, scope, signal, log, secrets = [], run = runProcess }) {
-      const paths = cachePaths(config, manifest.id);
-      const version = config.benchmark.agent?.dshVersion ?? '0.2.2-rc.5';
-      const agentDir = path.join(config.dataDir, 'sandbox', 'harbor');
-      const completed = [];
-      const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
-      for (const track of ['code', 'web', 'office', 'sec']) {
-        const dataName = `wb-bench-${track}-v1.0`;
-        const datasetDir = path.join(paths.repo, 'datasets', dataName, 'tasks');
-        let tasks;
-        try {
-          tasks = fs.readdirSync(datasetDir, { withFileTypes: true }).filter((item) => item.isDirectory()).map((item) => item.name).sort();
-        } catch {
-          return blockedExecute(manifest, `WorkBuddy track dataset is missing: ${datasetDir}`);
-        }
-        if (tasks.length === 0) return blockedExecute(manifest, `WorkBuddy track has no task folders: ${dataName}`);
-        const selected = scope === 'smoke' ? tasks.slice(0, 2) : null;
-        const suffix = String(runId).replace(/[^a-zA-Z0-9-]+/g, '-').slice(-26).toLowerCase();
-        const jobSlug = `hb-${suffix}-${track}`;
-        const resultsDir = path.join(paths.jobs, jobSlug);
-        const jobConfigPath = path.join(paths.repo, 'configs', 'jobs', `${jobSlug}.yaml`);
-        const lines = [
-          'model: deepseek/harness-bench',
-          `harness: harness-bench-dsh/${version}`,
-          `dataset: datasets/${dataName}/tasks`,
-          'harness_backend: local',
-          'model_connection: direct',
-          `jobs_dir: ${JSON.stringify(resultsDir)}`,
-        ];
-        if (selected) lines.push('task_selection:', '  mode: name', '  names:', ...selected.map((task) => `    - ${JSON.stringify(task)}`));
-        lines.push('');
-        if (fs.existsSync(jobConfigPath)) return blockedExecute(manifest, `refusing to overwrite existing run config ${jobConfigPath}`);
-        fs.mkdirSync(path.dirname(jobConfigPath), { recursive: true });
-        fs.writeFileSync(jobConfigPath, lines.join('\n'), { flag: 'wx', mode: 0o600 });
-        const command = `cd ${quote(paths.repo)} && DEEPSEEK_BASE_URL=${quote(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1')} uv run ./scripts/run.sh --job ${quote(jobSlug)}`;
-        log?.(`$ uv run ./scripts/run.sh --job ${jobSlug} (${track}${selected ? `, ${selected.length} smoke tasks` : ''})`);
-        const result = await run('bash', ['-lc', command], {
-          cwd: paths.repo,
-          env: { PYTHONPATH: [process.env.PYTHONPATH, path.join(paths.repo, 'src'), agentDir].filter(Boolean).join(path.delimiter) },
-          timeoutMs: config.benchmark.timeoutMs,
-          signal,
-          onLine: log,
-          secrets,
-        });
-        if (!result.ok) {
-          return {
-            ok: false,
-            timedOut: result.timedOut,
-            aborted: result.aborted,
-            code: result.code,
-            jobDir: resultsDir,
-            command: `uv run ./scripts/run.sh --job ${jobSlug}`,
-          };
-        }
-        const jobs = latestHarborJob(resultsDir).sort((left, right) => right.finishedAt - left.finishedAt);
-        if (jobs.length === 0) {
-          return { ok: false, code: result.code, jobDir: resultsDir, command: `uv run ./scripts/run.sh --job ${jobSlug}`, stderr: 'official WorkBuddy runner produced no Harbor JobResult' };
-        }
-        completed.push({ track: track === 'sec' ? 'security' : track, jobDir: jobs[0].dir, resultsDir, jobSlug, selectedTasks: selected });
-      }
-      return { ok: true, jobDir: paths.jobs, workbuddyTracks: completed, command: 'uv run ./scripts/run.sh --job hb-<run>-{code,web,office,sec}' };
+    async execute() {
+      return blockedExecute(manifest, 'The official framework has no DSH harness entry, so it cannot launch DSH without changing the upstream registry.');
     },
-    async collect({ jobDir, runId, config, execution }) {
-      if (Array.isArray(execution?.workbuddyTracks)) {
-        return execution.workbuddyTracks.map(({ track, jobDir: trackJobDir }) => workBuddyTrackResult({ manifest, track, jobDir: trackJobDir, runId, config }));
-      }
+    async collect({ jobDir, runId, config }) {
       const job = assertJob(jobDir);
       const groups = groupTrials(job.trials);
       const byTrack = new Map(TRACKS.map((track) => [track, []]));

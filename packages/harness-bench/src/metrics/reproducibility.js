@@ -10,10 +10,18 @@ export function evaluate(run) {
 
   const checks = [];
   checks.push(
-    check('repro.harness-identity', 'Harness name and version are recorded', harness.name && harness.version ? 'pass' : 'fail', {
+    check('repro.harness-name', 'The harness is named', harness.name ? 'pass' : 'fail', {
       mandatory: true,
-      weight: 2,
-      detail: `${harness.name ?? 'unknown'} ${harness.version ?? '(no version)'}`,
+      detail: harness.name ?? 'unknown',
+    }),
+  );
+  // The build that ran, not the log format: two DSH releases can behave
+  // differently on the same task. Adapters that only know the format set
+  // harness.release = null.
+  const release = harness.release !== undefined ? harness.release : harness.version;
+  checks.push(
+    check('repro.harness-version', 'The harness build version is recorded', release ? 'pass' : 'fail', {
+      detail: release ?? `not in the log${harness.version ? ` (only the log format: ${harness.version})` : ''}`,
     }),
   );
   checks.push(
@@ -26,11 +34,6 @@ export function evaluate(run) {
   checks.push(
     check('repro.cwd', 'The working directory is recorded', harness.cwd ? 'pass' : 'fail', {
       detail: harness.cwd ?? 'missing',
-    }),
-  );
-  checks.push(
-    check('repro.digest', 'The source log is content-addressed', source.sha256 ? 'pass' : 'fail', {
-      detail: source.sha256 ? `sha256:${String(source.sha256).slice(0, 12)}…` : 'no digest',
     }),
   );
   checks.push(
@@ -53,12 +56,6 @@ export function evaluate(run) {
   checks.push(
     check('repro.system-prompt', 'The system prompt is recorded', !capture ? 'na' : capture.systemPrompt > 0 ? 'pass' : 'fail', {
       detail: !capture ? 'adapter cannot inspect messages' : `${capture.systemPrompt} system messages`,
-    }),
-  );
-  checks.push(
-    check('repro.format', 'A declared log format is recorded', source.adapter ? 'pass' : 'fail', {
-      detail: source.adapter ? `adapter: ${source.adapter}` : 'adapter unknown',
-      source: 'format',
     }),
   );
   checks.push(
