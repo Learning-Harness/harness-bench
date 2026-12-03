@@ -188,6 +188,7 @@ export class BenchEngine {
       notGradedReason: scorecard.composite.reason ?? null,
       capability: scorecard.capability ? { score: scorecard.capability.score, grade: scorecard.capability.grade } : null,
       figures: scorecard.figures ?? null,
+      pluginUsage: scorecard.plugins ?? null,
       dimensions,
       totals: scorecard.totals,
       topTools: scorecard.dimensions.calls?.evidence?.topTools ?? [],

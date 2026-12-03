@@ -362,6 +362,28 @@ assert.ok(codes.includes('error-streak'), 'live: consecutive failures raise erro
 assert.ok(codes.includes('context-pressure'), 'live: 90% context raises context-pressure');
 assert.equal(noisy.v.status, 'error', 'live: worst severity becomes the status');
 
+// Alerts say why a turn failed, count a repeated failure once, and judge tokens without cache reads.
+{
+  let failing = projection.init();
+  const quota = (seq, id) => ({ type: 'turn/end', seq, time: base + seq, data: { turn: seq, reason: { kind: 'error', error: { code: 'ACCOUNT_QUOTA', message: `Insufficient Balance (request_id: ${id})` } } } });
+  failing = projection.apply(failing, quota(1, 'a1'));
+  failing = projection.apply(failing, quota(2, 'b2'));
+  failing = projection.apply(failing, { type: 'turn/end', seq: 3, time: base + 3, data: { turn: 3, reason: { kind: 'error', error: { message: 'network down' } } } });
+  const turnAlerts = failing.v.alerts.filter((alert) => alert.code === 'turn-error');
+  assert.equal(turnAlerts.length, 2, 'alerts: the same failure is one line');
+  assert.equal(turnAlerts[0].message, '2 turns failed: ACCOUNT_QUOTA: Insufficient Balance', 'alerts: cause shown, request id dropped, repeats counted');
+  assert.equal(turnAlerts[1].message, 'turn failed: network down', 'alerts: a message without a code is still shown');
+  assert.ok(projection.stateSchema.parse(JSON.parse(JSON.stringify(failing))), 'alerts: state with counted alerts survives a checkpoint');
+
+  const usageStep = (seq, usage) => ({ type: 'assistant/message', seq, time: base + seq, data: { turn: 1, step: seq, usage } });
+  let cached = projection.apply(projection.init(), { type: 'turn/start', seq: 0, time: base, data: { turn: 1 } });
+  cached = projection.apply(cached, usageStep(1, { inputTokens: 2000, cacheReadTokens: 300000, outputTokens: 100 }));
+  assert.ok(!cached.v.alerts.some((alert) => alert.code === 'step-heavy'), 'alerts: a long but cached prompt is not a heavy step');
+  cached = projection.apply(cached, usageStep(2, { inputTokens: 250000, cacheReadTokens: 5000, outputTokens: 80 }));
+  const miss = cached.v.alerts.find((alert) => alert.code === 'step-heavy');
+  assert.ok(miss && /^cache miss: 250,000 input tokens not cached/.test(miss.message), 'alerts: an uncached long prompt is reported as a cache miss');
+}
+
 // 10b. Live: per-step series for the charts.
 assert.equal(folded.v.series.length, 1, 'series: one point per model step');
 assert.deepEqual(
@@ -469,6 +491,53 @@ assert.equal(logOnly.scorecard.dimensions.task.checks.find((item) => item.id ===
 assert.equal(logOnly.scorecard.composite.score, null, 'runner: a log-only scan of a task run gets no score');
 await assert.rejects(new BenchEngine(config).runTask({ task: '03-multi-step-edit' }), /runner.command is not configured/);
 
+// Plugin usage: a profile is a plugin set; the run shows which plugins were used.
+{
+  const plain = fixedRun.scorecard.plugins;
+  assert.equal(plain.pluginCalls, 0, 'plugins: plain DSH calls no plugin');
+  assert.equal(plain.share, 0, 'plugins: plain DSH plugin share is 0');
+  assert.equal(plain.offeredKnown, false, 'plugins: no request header, so unused plugins are unknown');
+
+  const teamRun = await new BenchEngine(runnerConfig(true)).runTask({ task: '03-multi-step-edit', profile: 'team-a', save: false });
+  assert.equal(teamRun.outcome.profile, 'team-a', 'plugins: the runner passed the profile to DSH');
+  assert.equal(teamRun.scorecard.harness.name, 'dsh:team-a', 'plugins: the run is named after its profile');
+  const team = teamRun.scorecard.plugins;
+  const group = team.plugins.find((item) => item.name === 'team');
+  assert.ok(group, 'plugins: unknown team_* tools grouped by prefix');
+  assert.equal(group.kind, 'unattributed', 'plugins: a tool no rule knows is marked unattributed');
+  assert.deepEqual(group.tools, ['team_index', 'team_search'], 'plugins: offered and called tools both listed');
+  assert.equal(group.calls, 1, 'plugins: one team_search call');
+  assert.equal(group.errors, 0, 'plugins: no plugin errors');
+  assert.ok(group.resultTokens > 0, 'plugins: result size measured');
+  assert.equal(team.share, 0.25, 'plugins: 1 of 4 tool calls went to the plugin');
+  assert.deepEqual(team.unused, [], 'plugins: a used plugin is not listed as unused');
+  assert.equal(engine.summarize(teamRun).pluginUsage.pluginCalls, 1, 'plugins: summary carries plugin usage');
+
+  const { pluginUsage } = await import('../src/metrics/plugins.js');
+  const { DEFAULT_TAXONOMY } = await import('../src/config.js');
+  const synthetic = pluginUsage(
+    {
+      toolsOffered: ['read', 'cordis_inspect_list', 'cordis_inspect_query', 'mcp__docs__search', 'lonely_tool'],
+      calls: [
+        { name: 'read', category: 'core', owner: 'core', result: { isError: false, textBytes: 40 } },
+        { name: 'cordis_inspect_query', category: 'plugin', owner: 'dsh-tool-cordis', durationMs: 100, result: { isError: true, textBytes: 400 } },
+        { name: 'cordis_inspect_query', category: 'plugin', owner: 'dsh-tool-cordis', durationMs: 300, result: { isError: false, textBytes: 400 } },
+      ],
+    },
+    DEFAULT_TAXONOMY,
+  );
+  const cordis = synthetic.plugins.find((item) => item.name === 'dsh-tool-cordis');
+  assert.equal(cordis.calls, 2, 'plugins: calls counted per owner');
+  assert.equal(cordis.errorRate, 0.5, 'plugins: error rate per plugin');
+  assert.equal(cordis.avgMs, 200, 'plugins: mean latency');
+  assert.equal(cordis.resultTokens, 200, 'plugins: ~4 bytes per token');
+  assert.deepEqual(synthetic.unused.sort(), ['lonely_tool', 'mcp:docs'], 'plugins: offered but never called');
+  assert.equal(synthetic.builtinCalls, 1, 'plugins: DSH built-ins counted apart');
+  assert.ok(!synthetic.plugins.some((item) => item.name === 'read'), 'plugins: built-in tools are not plugins');
+  const declared = pluginUsage({ toolsOffered: ['team_search'], calls: [] }, { ...DEFAULT_TAXONOMY, toolOwners: { team_search: 'search-plugin' } });
+  assert.deepEqual(declared.unused, ['search-plugin'], 'plugins: taxonomy.toolOwners names an unknown tool');
+}
+
 // Outcome cases (Harness-Bench rules): weights, partial credit, gates, format.
 {
   const { normalizeCases, evaluateCases, validateCases, matchPath } = await import('../src/cases.js');
@@ -548,6 +617,30 @@ await assert.rejects(new BenchEngine(config).runTask({ task: '03-multi-step-edit
   assert.equal(status('logging', 'log.stream-timing'), 'pass', 'capability: stream chunks are timed');
   assert.equal(status('reproducibility', 'repro.request-config'), 'pass', 'capability: request settings recorded');
   assert.equal(card.dimensions.visualization.weight, null, 'capability: declared UI is shown, not scored');
+  assert.equal(status('reproducibility', 'repro.harness-name'), 'pass', 'capability: the harness is named');
+  assert.equal(status('reproducibility', 'repro.harness-version'), 'fail', 'capability: a log format version is not a harness build version');
+  const allIds = Object.values(card.dimensions).flatMap((dimension) => (dimension.checks ?? []).map((item) => item.id));
+  for (const gone of ['repro.digest', 'repro.format', 'calls.attributed', 'calls.extensions', 'calls.diversity']) {
+    assert.ok(!allIds.includes(gone), `capability: ${gone} is made by this plugin, not scored`);
+  }
+
+  // Tool ownership counts only when the log states it, not when the taxonomy guesses it.
+  const withCalls = (extra, header) => [
+    { type: 'session', id: 'cap-2', version: 4, cwd: '/w', ...header },
+    ev(0, 'request/context', { provider: 'p', model: 'm' }),
+    ev(1, 'step/start', { turn: 1, step: 1 }),
+    ev(2, 'tool/call', { turn: 1, step: 1, callId: 'k1', name: 'cordis_inspect_list', arguments: '{}', ...extra }),
+    ev(3, 'tool/result', { turn: 1, step: 1, message: { role: 'tool', source: { kind: 'tool', callId: 'k1' }, content: [{ type: 'text', text: 'ok' }] } }),
+    ev(4, 'step/end', { turn: 1, step: 1 }),
+  ];
+  const scoreOf = (records) => engine.scoreRecords(records, { file: 'mem', sha256: 'x', bytes: 1, frames: 0, badLines: 0 }, { adapter: 'dsh', save: false }).scorecard;
+  const guessed = scoreOf(withCalls({}, {}));
+  const owned = scoreOf(withCalls({ plugin: 'cordis' }, { dshVersion: '0.2.2' }));
+  const callStatus = (scorecard, idOf) => Object.values(scorecard.dimensions).flatMap((dimension) => dimension.checks ?? []).find((item) => item.id === idOf).status;
+  assert.equal(callStatus(guessed, 'calls.owner-recorded'), 'fail', 'capability: a taxonomy guess is not a logged owner');
+  assert.equal(callStatus(owned, 'calls.owner-recorded'), 'pass', 'capability: an owner on the call record counts');
+  assert.equal(owned.plugins.plugins[0].name, 'cordis', 'plugins: a logged owner wins over the taxonomy');
+  assert.equal(callStatus(owned, 'repro.harness-version'), 'pass', 'capability: a build version in the header counts');
 }
 
 // Repeats: mean Q, R0.8, R1 with a deterministic bootstrap CI.

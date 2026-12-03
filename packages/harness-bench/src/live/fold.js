@@ -19,7 +19,7 @@ import { usageFrom } from '../run.js';
 import { classify, skillNameFrom } from '../taxonomy.js';
 
 export const LIVE_KEY = 'harnessBench';
-export const LIVE_STATE_VERSION = 2;
+export const LIVE_STATE_VERSION = 3;
 
 const MAX_ALERTS = 12;
 const MAX_NAMES = 40;
@@ -115,6 +115,22 @@ function pushPoint(v, point) {
   return { ...v, series: series.slice(-MAX_POINTS), droppedPoints: v.droppedPoints + (series.length - MAX_POINTS) };
 }
 
+/**
+ * Short, stable cause of a failed turn: "CODE: message" with request ids
+ * removed, so the same failure repeated is recognised as one.
+ */
+export function turnErrorCause(error) {
+  const code = typeof error?.code === 'string' && error.code ? error.code : null;
+  const raw = typeof error?.message === 'string' ? error.message : '';
+  const message = raw
+    .replace(/\s*\((?:request[_ ]id|req[_ ]id)[^)]*\)/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const short = message.length > 90 ? `${message.slice(0, 89)}…` : message;
+  if (code && short) return `${code}: ${short}`;
+  return code ?? (short || 'no error detail in the log');
+}
+
 function ratio(numerator, denominator) {
   return denominator > 0 ? Math.round((numerator / denominator) * 1000) / 1000 : null;
 }
@@ -130,7 +146,7 @@ export function makeLiveProjection(config) {
   const streakLimit = Math.max(2, Number(live.errorStreakAlert) || 3);
 
   /** Post-usage checks that depend on the new totals. */
-  function afterUsage(state, event, stepTokens) {
+  function afterUsage(state, event, stepTokens, step = null) {
     let next = state;
     const { v } = next;
     if (Number.isFinite(thresholds.tokensPerStep) && stepTokens > thresholds.tokensPerStep) {
@@ -140,7 +156,10 @@ export function makeLiveProjection(config) {
         next = withAlert(next.v, { ...next.i, heavyTurn: true }, {
           code: 'step-heavy',
           severity: 'warn',
-          message: `a step used ${stepTokens.toLocaleString('en-US')} tokens (limit ${thresholds.tokensPerStep.toLocaleString('en-US')}; reported once per turn)`,
+          // Mostly uncached input on a long prompt = the provider cache missed and the whole context was billed again.
+        message: step && step.input > step.cacheRead && step.input > step.output
+          ? `cache miss: ${step.input.toLocaleString('en-US')} input tokens not cached in one step (${step.cacheRead.toLocaleString('en-US')} cached; limit ${thresholds.tokensPerStep.toLocaleString('en-US')} fresh; once per turn)`
+          : `a step used ${stepTokens.toLocaleString('en-US')} fresh tokens (limit ${thresholds.tokensPerStep.toLocaleString('en-US')}; cache reads excluded; once per turn)`,
           seq: event.seq,
           at: event.time,
         });
@@ -164,7 +183,7 @@ export function makeLiveProjection(config) {
     if (v.calls >= 5 && v.tokensPerCall !== null && Number.isFinite(thresholds.tokensPerToolCall) && v.tokensPerCall > thresholds.tokensPerToolCall) {
       next = latchOnce(next, 'tokens-per-call', {
         severity: 'warn',
-        message: `${Math.round(v.tokensPerCall).toLocaleString('en-US')} tokens per tool call (limit ${thresholds.tokensPerToolCall.toLocaleString('en-US')})`,
+        message: `${Math.round(v.tokensPerCall).toLocaleString('en-US')} fresh tokens per tool call (limit ${thresholds.tokensPerToolCall.toLocaleString('en-US')}; cache reads excluded)`,
         seq: event.seq,
         at: event.time,
       });
@@ -183,7 +202,16 @@ export function makeLiveProjection(config) {
         let next = { v: { ...state.v, turns: state.v.turns + 1, lastAt: event.time ?? state.v.lastAt }, i: { ...state.i, pending: {} } };
         next.v.pendingCalls = 0;
         if (data.reason?.kind === 'error') {
-          next = withAlert(next.v, next.i, { code: 'turn-error', severity: 'error', message: 'turn ended with an error', seq: event.seq, at: event.time });
+          const cause = turnErrorCause(data.reason.error);
+          const same = next.v.alerts.findIndex((alert) => alert.code === 'turn-error' && alert.cause === cause);
+          if (same >= 0) {
+            const alerts = next.v.alerts.slice();
+            const count = (alerts[same].count ?? 1) + 1;
+            alerts[same] = { ...alerts[same], count, message: `${count} turns failed: ${cause}` };
+            next = { v: { ...next.v, alerts, status: 'error' }, i: { ...next.i, turnWorst: 'error' } };
+          } else {
+            next = withAlert(next.v, next.i, { code: 'turn-error', severity: 'error', cause, count: 1, message: `turn failed: ${cause}`, seq: event.seq, at: event.time });
+          }
         }
         return next;
       }
@@ -220,7 +248,8 @@ export function makeLiveProjection(config) {
           contextTokens: footprint,
           peakContextTokens: Math.max(state.v.peakContextTokens, footprint),
           contextPressure: state.v.contextWindow ? ratio(footprint, state.v.contextWindow) : null,
-          tokensPerCall: state.v.calls > 0 ? Math.round(usage.total / state.v.calls) : null,
+          // Fresh tokens (input + cache write + output) per call; cache reads are the reused prompt.
+          tokensPerCall: state.v.calls > 0 ? Math.round((usage.input + usage.cacheWrite + usage.output) / state.v.calls) : null,
           lastAt: event.time ?? state.v.lastAt,
         };
         const turn = Number(data.turn) || 0;
@@ -253,7 +282,7 @@ export function makeLiveProjection(config) {
           });
         }
         const i = state.i.compactPending ? { ...state.i, compactPending: false } : state.i;
-        return afterUsage({ v: charted, i }, event, footprint + step.output);
+        return afterUsage({ v: charted, i }, event, step.input + step.cacheWrite + step.output, step);
       }
       case 'tool/call': {
         const name = typeof data.name === 'string' ? data.name : 'unknown';

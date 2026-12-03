@@ -62,6 +62,7 @@ export function makeTools(engine) {
         keep: { type: 'boolean', description: 'Keep the temporary workspace for inspection. Defaults to false.' },
         save: { type: 'boolean', description: 'Persist the run under the results directory. Defaults to true.' },
         repeat: { type: 'number', description: 'Run the task k times (1–20) and report mean Q, R0.8 and R1 with 95% bootstrap CIs. Defaults to 1.' },
+        profile: { type: 'string', description: 'DSH profile to run (a team harness = its plugin set). Defaults to runner.profile ("headless"). The run is recorded as harness "dsh:<profile>".' },
       },
       ['task'],
       async (args) => {
@@ -270,6 +271,7 @@ function renderSummary(summary) {
   lines.push('');
   lines.push(`${headline(summary)} · adapter \`${summary.adapter}\` · run \`${summary.runId}\``);
   if (summary.figures) lines.push('', figuresLine(summary.figures));
+  if (summary.pluginUsage) lines.push('', pluginLine(summary.pluginUsage));
   lines.push('');
   lines.push(`Harness capability (what the log records, not graded per session): ${summary.capability?.score ?? '—'} / 100`);
   lines.push('');
@@ -325,6 +327,13 @@ function figuresLine(figures) {
     `Tool calls: ${figures.toolCalls} · errors ${figures.toolErrors} (${pct(figures.toolErrorRate)}) · longest error streak ${figures.maxErrorStreak}`,
     `Tokens: ${figures.totalTokens.toLocaleString('en-US')} total · ${figures.freshTokens.toLocaleString('en-US')} fresh · cache hit ${pct(figures.cacheHitRate)} · peak context ${pct(figures.contextPressure)}`,
   ].join('  \n');
+}
+
+function pluginLine(usage) {
+  if (usage.plugins.length === 0) return 'Plugins: none offered or called';
+  const used = usage.plugins.filter((item) => item.calls > 0).map((item) => `${item.name} ${item.calls}${item.errors ? ` (${item.errors} err)` : ''}`);
+  const share = usage.share === null ? '—' : `${Math.round(usage.share * 1000) / 10}%`;
+  return [`Plugins used: ${used.join(', ') || 'none'} · ${share} of tool calls`, usage.unused.length ? `Installed, never used: ${usage.unused.join(', ')}` : null].filter(Boolean).join('  \n');
 }
 
 function cellText(text) {

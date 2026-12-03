@@ -103,6 +103,16 @@ window.__ModuleLoader__.load({
         capabilityNote: 'A property of the harness, not of this session.',
         declared: 'declared, not scored',
         gaps: 'Not recorded',
+        plugins: 'Plugins',
+        pluginsHint: 'Plugins, skills and MCP tools this session used. Raw figures, not scored.',
+        pluginName: 'Plugin',
+        pluginCalls: 'Calls',
+        pluginErrors: 'Errors',
+        pluginTime: 'Avg',
+        pluginTokens: '~Tokens',
+        pluginShare: 'of tool calls went to plugins',
+        pluginUnused: 'Installed, never used',
+        pluginNone: 'No plugin, skill or MCP tool was used.',
         sourceSession: "This session",
         sourceSaved: "Latest saved run",
         savedProject: "Project audit: how well the repo is harnessed (rules, skills, hooks…), not this session",
@@ -213,6 +223,16 @@ window.__ModuleLoader__.load({
         capabilityNote: 'Đặc tính của harness, không phải của phiên này.',
         declared: 'khai báo, không tính điểm',
         gaps: 'Log chưa ghi',
+        plugins: 'Plugin',
+        pluginsHint: 'Plugin, skill và MCP mà phiên này đã dùng. Số liệu thô, không tính điểm.',
+        pluginName: 'Plugin',
+        pluginCalls: 'Lần gọi',
+        pluginErrors: 'Lỗi',
+        pluginTime: 'TB',
+        pluginTokens: '~Token',
+        pluginShare: 'lần gọi tool là của plugin',
+        pluginUnused: 'Cài nhưng không dùng',
+        pluginNone: 'Phiên này không dùng plugin, skill hay MCP nào.',
         sourceSession: "Phiên này",
         sourceSaved: "Run đã lưu gần nhất",
         savedProject: "Audit project: repo được dựng harness tốt đến đâu (rules, skills, hooks…), không phải phiên này",
@@ -295,6 +315,12 @@ window.__ModuleLoader__.load({
 .hb-cell-value{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-primary)}
 .hb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .hb-chip{border:1px solid var(--dsw-alias-border-l1);border-radius:999px;padding:2px 8px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-ptable{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.hb-ptable th{font-weight:400;color:var(--dsw-alias-label-secondary);text-align:right;padding:2px 4px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.hb-ptable td{text-align:right;padding:3px 4px;color:var(--dsw-alias-label-primary);border-bottom:1px solid var(--dsw-alias-border-l1)}
+.hb-ptable th:first-child,.hb-ptable td:first-child{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px}
+.hb-ptable tr.hb-unused td{color:var(--dsw-alias-label-secondary)}
+.hb-ptable td.hb-bad{color:var(--dsw-alias-state-error-primary)}
 .hb-note{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5}
 .hb-flags{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
 .hb-flag{color:var(--dsw-alias-state-warn-primary);font-size:12px}
@@ -311,7 +337,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
 .hb-fig{margin:0;display:flex;flex-direction:column;gap:6px}
 .hb-fig-title{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
 .hb-fig-max{font-weight:400;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
-.hb-readout{font-size:11px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;min-height:16px;position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);padding:2px 0;z-index:1}
+.hb-readout{font-size:11px;line-height:14px;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;box-sizing:border-box;height:32px;padding:2px 0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;position:sticky;top:0;background:var(--dsw-alias-bg-layer-1);z-index:1;flex:none}
 .hb-muted{color:var(--dsw-alias-label-secondary)}
 .hb-cols{display:flex;align-items:flex-end;gap:2px;height:96px;border-bottom:1px solid var(--hb-axis)}
 .hb-col{flex:1 1 0;max-width:24px;height:100%;display:flex;align-items:flex-end;cursor:default;outline:none;border-radius:4px 4px 0 0}
@@ -507,7 +533,8 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         `${t('tools')} ${point.calls}${point.errors ? ` · ${t('errors')} ${point.errors}` : ''}`,
       ];
       if (point.compaction) parts.push(t('compaction'));
-      return h('div', { className: 'hb-readout', 'aria-live': 'polite' }, parts.join(' · '));
+      const text = parts.join(' · ');
+      return h('div', { className: 'hb-readout', 'aria-live': 'polite', title: text }, text);
     }
 
     /** 1. Stacked columns: tokens per model step. */
@@ -887,10 +914,42 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           body.push(h('div', { className: 'hb-grid', key: 'figures' }, figureCells));
         }
 
+        const pluginStats = scorecard.plugins;
+        if (pluginStats && Array.isArray(pluginStats.plugins)) {
+          body.push(h('div', { className: 'hb-section', key: 'plugins-title', title: t('pluginsHint') }, t('plugins')));
+          if (pluginStats.plugins.length === 0) {
+            body.push(h('p', { className: 'hb-note', key: 'plugins-none' }, t('pluginNone')));
+          } else {
+            const rows = pluginStats.plugins.map((item) =>
+              h(
+                'tr',
+                { key: item.name, className: item.calls === 0 ? 'hb-unused' : undefined, title: item.tools.join(', ') },
+                h('td', null, item.name),
+                h('td', null, formatNumber(item.calls)),
+                h('td', { className: item.errors > 0 ? 'hb-bad' : undefined }, formatNumber(item.errors)),
+                h('td', null, Number.isFinite(item.avgMs) ? `${(item.avgMs / 1000).toFixed(1)}s` : '—'),
+                h('td', null, compactNumber(item.resultTokens)),
+              ),
+            );
+            body.push(
+              h(
+                'table',
+                { className: 'hb-ptable', key: 'plugins' },
+                h('thead', null, h('tr', null, ...['pluginName', 'pluginCalls', 'pluginErrors', 'pluginTime', 'pluginTokens'].map((key) => h('th', { key }, t(key))))),
+                h('tbody', null, rows),
+              ),
+            );
+            const notes = [];
+            if (Number.isFinite(pluginStats.share)) notes.push(`${Math.round(pluginStats.share * 1000) / 10}% ${t('pluginShare')} (${formatNumber(pluginStats.pluginCalls)} / ${formatNumber(pluginStats.pluginCalls + pluginStats.builtinCalls)}).`);
+            if (pluginStats.unused.length > 0) notes.push(`${t('pluginUnused')}: ${pluginStats.unused.join(', ')}.`);
+            if (notes.length > 0) body.push(h('p', { className: 'hb-note', key: 'plugins-note' }, notes.join(' ')));
+          }
+        }
+
         const dimensions = h(
           'div',
           { className: 'hb-dims', key: 'dims' },
-          Object.entries(scorecard.dimensions || {}).filter(([id]) => !(scoreKind && id === 'task')).map(([id, dimension]) => {
+          Object.entries(scorecard.dimensions || {}).filter(([id]) => !(scoreKind && id === 'task') && !(scorecard.capability && id === 'visualization')).map(([id, dimension]) => {
             const score = Number.isFinite(dimension.score) ? dimension.score : 0;
             return h(
               'div',
@@ -948,7 +1007,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
               h(
                 'div',
                 { className: 'hb-cap-body' },
-                h('p', { className: 'hb-note' }, `${t('capabilityNote')} * = ${t('declared')}.`),
+                h('p', { className: 'hb-note' }, t('capabilityNote')),
                 dimensions,
                 gapItems.length > 0 ? h('div', { className: 'hb-section' }, t('gaps')) : null,
                 gapItems.length > 0 ? h('ul', { className: 'hb-gaps' }, gapItems) : null,
@@ -1016,12 +1075,14 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           );
         }
 
-        if (Array.isArray(scorecard.flags) && scorecard.flags.length > 0) {
+        // Visualization is declared in config, not observed, so neither its bar nor its flag is shown.
+        const shownFlags = Array.isArray(scorecard.flags) ? scorecard.flags.filter((flag) => !(scorecard.capability && flag.dimension === 'visualization')) : [];
+        if (shownFlags.length > 0) {
           body.push(
             h(
               'ul',
               { className: 'hb-flags', key: 'flags' },
-              scorecard.flags.slice(0, 6).map((flag, index) => h('li', { className: 'hb-flag', key: `${flag.dimension}-${index}` }, `${flag.dimension}: ${flag.message}`)),
+              shownFlags.slice(0, 6).map((flag, index) => h('li', { className: 'hb-flag', key: `${flag.dimension}-${index}` }, `${flag.dimension}: ${flag.message}`)),
             ),
           );
         }

@@ -51,6 +51,24 @@ export function renderReport(scorecard, run) {
     lines.push(`| ${figures.turnsCompleted} | ${figures.turnsFailed} | ${figures.toolCalls} | ${figures.toolErrors} (${pct(figures.toolErrorRate)}) | ${figures.maxErrorStreak} | ${figures.steps} | ${fmt(figures.freshTokens)} | ${pct(figures.cacheHitRate)} | ${pct(figures.contextPressure)} | $${round(figures.costUsd, 4)} |`);
     lines.push('');
   }
+  const pluginStats = scorecard.plugins;
+  if (pluginStats) {
+    const pct = (value) => (value === null || value === undefined ? '—' : `${Math.round(value * 1000) / 10}%`);
+    lines.push('## Plugins', '', 'Which extensions the session used and how they behaved. Raw figures, not scored.', '');
+    if (pluginStats.plugins.length === 0) {
+      lines.push('No plugin, skill or MCP tool was offered or called.', '');
+    } else {
+      lines.push('| Plugin | Kind | Calls | Errors | Avg time | Result (~tokens) | Tools |');
+      lines.push('| --- | --- | ---: | ---: | ---: | ---: | --- |');
+      for (const item of pluginStats.plugins) {
+        lines.push(`| ${item.name} | ${item.kind} | ${item.calls} | ${item.errors}${item.calls ? ` (${pct(item.errorRate)})` : ''} | ${item.avgMs === null ? '—' : `${(item.avgMs / 1000).toFixed(1)} s`} | ${fmt(item.resultTokens)} | ${item.tools.join(', ')} |`);
+      }
+      lines.push('');
+      lines.push(`Plugin share of tool calls: ${pct(pluginStats.share)} (${pluginStats.pluginCalls} plugin · ${pluginStats.builtinCalls} DSH built-in).`);
+      lines.push(pluginStats.offeredKnown ? `Installed but never used: ${pluginStats.unused.length ? pluginStats.unused.join(', ') : 'none'}.` : 'The log does not list offered tools, so unused plugins cannot be told apart.');
+      lines.push('');
+    }
+  }
   if (scorecard.capability) {
     lines.push(`## Harness capability — ${scorecard.capability.score ?? '—'} / 100`, '', scorecard.capability.note, '');
   }

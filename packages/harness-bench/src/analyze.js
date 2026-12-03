@@ -10,7 +10,7 @@ export function enrichRun(run, config) {
   for (const call of run.calls) {
     const { category, owner } = classify(call.name, config.taxonomy);
     call.category = category;
-    call.owner = owner;
+    call.owner = call.loggedOwner ?? owner;
     if (category === 'skill') {
       const name = skillNameFrom(call.args);
       if (name) call.skill = name;

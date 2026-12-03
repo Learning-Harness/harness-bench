@@ -41,7 +41,9 @@ export async function runTask(engine, input) {
   if (task.workspace && fs.existsSync(task.workspace)) fs.cpSync(task.workspace, workDir, { recursive: true });
 
   const [command, ...prefix] = config.command;
-  const args = [...prefix, '--profile', config.profile, '--json'];
+  // A team's harness is a DSH profile (its plugin set); input.profile overrides the configured one.
+  const profile = typeof input.profile === 'string' && input.profile.trim() ? input.profile.trim() : config.profile;
+  const args = [...prefix, '--profile', profile, '--json'];
   if (config.permissionMode) args.push('--permission-mode', config.permissionMode);
   if (config.approvalPolicy) args.push('--approval-policy', config.approvalPolicy);
   args.push('-');
@@ -65,6 +67,7 @@ export async function runTask(engine, input) {
 
   const outcome = {
     runner: 'dsh-headless',
+    profile,
     workDir,
     sessionId,
     exitCode: harness.exitCode,
@@ -90,7 +93,8 @@ export async function runTask(engine, input) {
     adapter: 'dsh',
     suite: suiteId,
     task: task.id,
-    harness: input.harness,
+    // Name the harness after its profile so the leaderboard keeps profiles apart.
+    harness: input.harness ?? (profile !== config.profile || input.profile ? `dsh:${profile}` : undefined),
     save: input.save,
     outcome,
     promptHash: task.promptHash,

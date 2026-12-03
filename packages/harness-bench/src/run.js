@@ -51,6 +51,8 @@ export function emptyRun(harnessName = 'unknown') {
      * the checks that need it are n/a rather than failed.
      */
     capture: null,
+    /** Tool names the harness offered the model (from request headers); [] = unknown. */
+    toolsOffered: [],
     meta: { source: null, header: null, task: null, notes: [] },
     totals: {
       usage: emptyUsage(),

@@ -36,6 +36,8 @@ export function normalize(context) {
   run.harness.cwd = header?.cwd ?? null;
   run.harness.preset = header?.agentPreset ?? null;
   run.harness.version = header?.version ? `session-format-v${header.version}` : null;
+  // The DSH build version, if a future log carries one; the format version is not it.
+  run.harness.release = firstString(header?.harnessVersion, header?.dshVersion, header?.appVersion);
   run.log.formatVersion = header?.version ?? null;
   run.log.badLines = badLines ?? 0;
 
@@ -50,6 +52,7 @@ export function normalize(context) {
 
   const seqs = [];
   let timestamps = true;
+  const offered = new Set();
   const capture = {
     usageReports: 0,
     totalReported: 0,
@@ -62,6 +65,8 @@ export function normalize(context) {
     toolsManifest: 0,
     systemPrompt: 0,
     callTokens: 0,
+    // tool/call records that name the plugin / MCP server owning the tool.
+    callOwners: 0,
     turnErrors: 0,
     turnErrorsAnnotated: 0,
   };
@@ -167,8 +172,12 @@ export function normalize(context) {
             args = data.arguments;
           }
         }
+        // The owner as the log states it (none in DSH v4); the taxonomy only guesses from the name.
+        const loggedOwner = ownerOf(data);
+        if (loggedOwner) capture.callOwners += 1;
         calls.set(callId, {
           id: callId,
+          loggedOwner,
           name: typeof data.name === 'string' ? data.name : 'unknown',
           at,
           endedAt: null,
@@ -221,6 +230,11 @@ export function normalize(context) {
         const head = isObject(data.header) ? data.header : {};
         if (isObject(head.config)) capture.requestConfig += 1;
         if (Array.isArray(head.tools) && head.tools.length > 0) capture.toolsManifest += 1;
+        // Tools offered to the model: tells an installed-but-unused plugin from an absent one.
+        for (const tool of Array.isArray(head.tools) ? head.tools : []) {
+          const name = typeof tool?.name === 'string' ? tool.name : typeof tool?.function?.name === 'string' ? tool.function.name : null;
+          if (name) offered.add(name);
+        }
         break;
       }
       case 'system/message':
@@ -243,6 +257,7 @@ export function normalize(context) {
   }
 
   run.capture = capture;
+  run.toolsOffered = [...offered];
   run.steps = [...steps.values()];
   run.calls = [...calls.values()];
   run.turns = [...turns.values()];
@@ -315,4 +330,14 @@ function hasDiffPayload(meta) {
     if (Object.prototype.hasOwnProperty.call(meta, key)) return true;
   }
   return typeof meta.type === 'string' && meta.type.toLowerCase().includes('diff');
+}
+
+/** Owner of a tool as recorded on the call record itself, if any. */
+function ownerOf(data) {
+  return firstString(data?.plugin, data?.pluginId, data?.owner, data?.source?.plugin, data?.source?.owner, data?.toolSource);
+}
+
+function firstString(...values) {
+  for (const value of values) if (typeof value === 'string' && value.trim()) return value.trim();
+  return null;
 }
