@@ -96,39 +96,6 @@ Chi tiết nằm ở [`docs/DETAIL.md`](packages/harness-bench/docs/DETAIL.md).
 
 Chế độ **Project**: 2 trục, mặc định Evidence 45% / Effectiveness 55%. Evidence chấm 6 thành phần (Rules, Skills, Agents, Hooks, Workflows, Context); Evidence loại stub, bản sao, và rules/hook/CI trỏ tới script hoặc đường dẫn không tồn tại. Effectiveness chấm 5 nhóm (Consistency, Error prevention, Repeatability, Automation, Evolution từ lịch sử git) và chỉ cho điểm khi gate được CI hoặc hook **thực thi**. Đây là proxy kiểm toán được, không phải thí nghiệm có đối chứng.
 
-### Tiêu chí từ benchmark bên ngoài
-
-Plugin có catalog chỉ số task-outcome theo cách hiển thị một bảng tiêu chí chung, giữ tên và thang điểm gốc của evaluator: Terminal-Bench 2.1, SWE-bench Pro V2, WorkBuddy-Bench, JobBench và Harvey LAB. Đây là kết quả của hệ thống model + agent + harness chạy theo protocol benchmark, không phải phép đo trực tiếp chất lượng harness. Chúng có thể dùng để so harness khi cố định model, task, công cụ, ngân sách và evaluator; **không có điểm tổng giữa benchmark**. Mỗi metric kèm nguồn evaluator và độ phủ task.
-
-Panel có nút **Chạy đánh giá** (và **Chạy thử** cho smoke scope). Một lần chạy đi qua: preflight (Docker, disk, network, credential presence, pinned runner/dataset) → chuẩn bị input còn thiếu → chạy official runner trong sandbox → official evaluator → chuẩn hóa kết quả vào bảng. Mỗi benchmark giữ manifest, revision dataset, job directory, log đã redact, task lỗi/chưa chấm và coverage riêng. Không có composite giữa các benchmark.
-
-Trạng thái adapter hiện tại:
-
-| Benchmark | Adapter | Trạng thái |
-| --- | --- | --- |
-| Terminal-Bench 2.1 | Harbor + `DshAgent` (DSH cài trong container) | **ready**: chạy được khi Docker + model key + Harbor có mặt |
-| SWE-bench Pro V2 | Harbor/Modal + locked patch replay | **preview**: đã có lệnh/parser, chưa có `LockedDshAgent` kiểm chứng |
-| WorkBuddy-Bench | framework chính thức (Harbor) | **preview**: registry harness của upstream chưa có DSH |
-| JobBench | Harbor route + judge xAI | **preview**: chưa kiểm chứng agent route + thiếu `JUDGE_API_KEY` |
-| Harvey LAB | lab-core judge, output-import | **preview**: lab-core chạy agent loop riêng; chưa có output-import |
-
-Một benchmark `preview` chỉ chạy khi bật `preview=true`; nếu route chưa xác minh, nó ghi `blocked` kèm lý do, không tạo điểm. Kết quả thiếu task/metric luôn hiện `unscored`/`blocked`; không đổi thành 0 và không gọi scope mẫu là full benchmark. `harness_bench_run` vẫn là suite nội bộ của plugin và Q của nó **không** phải điểm benchmark bên ngoài.
-
-Cấu hình tối thiểu cho một lần chạy:
-
-```yaml
-- id: harness-bench
-  name: '@local/harness-bench'
-  config:
-    benchmark:
-      model: deepseek/deepseek-flash   # model mà DSH trong container dùng
-      # preview: true                  # chỉ bật khi đã xác minh route preview
-```
-
-Cần `DEEPSEEK_API_KEY` trong môi trường của tiến trình DSH; key không bao giờ được ghi vào log/manifest. Với SWE-bench Pro V2 còn cần `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET`; JobBench cần `JUDGE_API_KEY`; Harvey LAB cần key của hai judge. Xem [DETAIL](packages/harness-bench/docs/DETAIL.md#one-click-benchmark-runs) để biết contract đầy đủ.
-
-`harness_bench_benchmark_criteria` trả mapping, `harness_bench_benchmark_preflight` kiểm tra máy, `harness_bench_benchmark_run` bắt đầu/theo dõi/huỷ một lần chạy, và `harness_bench_benchmark_import` nhập JSON đã chuẩn hóa từ runner bên ngoài. Importer vẫn là đường dự phòng cho kết quả official có sẵn; nó không tự chạy benchmark.
-
 Leaderboard tách riêng hai chế độ; chế độ Run chỉ gộp các run **cùng task**, không lấy trung bình qua task khác nhau, giống lý do WorkBuddy-Bench không báo điểm trung bình toàn bộ khi mỗi subset dùng thang điểm riêng.
 
 ## Kiểm thử

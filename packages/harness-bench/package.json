@@ -16,7 +16,6 @@
     "cordis.patch.yml",
     "src",
     "suites",
-    "sandbox",
     "locale/*.json",
     "docs",
     "icon.svg",
