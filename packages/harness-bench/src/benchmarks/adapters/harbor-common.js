@@ -62,6 +62,7 @@ export function buildHarborResult(options) {
     evaluatorVersion,
     requiredMetrics,
     harness,
+    usage = null,
   } = options;
   const groups = options.groups ?? groupTrials(trials);
   const expected = Number.isInteger(scope.expectedTasks) ? scope.expectedTasks : groups.length;
@@ -91,6 +92,7 @@ export function buildHarborResult(options) {
       unscoredTasks: unscored + failed,
     },
     metrics,
+    usage,
     tasks: taskRecords(groups),
     startedAt: job?.started_at ?? null,
     finishedAt: job?.finished_at ?? null,

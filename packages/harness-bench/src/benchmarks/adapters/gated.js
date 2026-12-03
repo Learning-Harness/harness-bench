@@ -14,6 +14,7 @@ import { runProcess } from '../process.js';
 import { cachePaths } from '../provision.js';
 import { readHarborJob, groupTrials, rewardMap } from './harbor-result.js';
 import { buildHarborResult, fullScope, metric } from './harbor-common.js';
+import { aggregateHarborUsage } from './harbor-usage.js';
 
 function blockedExecute(manifest, extra) {
   return {
@@ -88,6 +89,7 @@ function workBuddyTrackResult({ manifest, track, jobDir, runId, config }) {
     track,
     requiredMetrics: [id],
     harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+    usage: aggregateHarborUsage(job.trials, config),
   });
 }
 
@@ -196,8 +198,9 @@ export function createSweBenchAdapter() {
         command: 'uvx harbor run <locked DSH agent phase>; uvx harbor run <official patch replay phase>',
       };
     },
-    async collect({ jobDir, runId, config }) {
+    async collect({ jobDir, runId, config, execution }) {
       const job = assertJob(jobDir);
+      const usageJob = execution?.agentJobDir ? assertJob(execution.agentJobDir) : job;
       const groups = groupTrials(job.trials);
       const scored = groups.filter((group) => group.status === 'scored');
       const resolved = scored.filter((group) => group.successes > 0).length;
@@ -232,6 +235,7 @@ export function createSweBenchAdapter() {
           model: config.benchmark.model,
           requiredMetrics: ['resolved_rate'],
           harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+          usage: aggregateHarborUsage(usageJob.trials, config),
         }),
       ];
     },
@@ -321,6 +325,7 @@ export function createJobBenchAdapter() {
           model: config.benchmark.model,
           requiredMetrics: ['weighted_task_score'],
           harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+          usage: aggregateHarborUsage(job.trials, config),
         }),
       ];
     },
@@ -448,6 +453,7 @@ export function createWorkBuddyAdapter() {
             track,
             requiredMetrics: [id],
             harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },
+            usage: aggregateHarborUsage(job.trials.filter((trial) => trackOf(trial.task_name) === track), config),
           }),
         );
       }

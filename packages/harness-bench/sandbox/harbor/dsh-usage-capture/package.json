@@ -1,0 +1,11 @@
+{
+  "name": "@local/harness-bench-dsh-usage-capture",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

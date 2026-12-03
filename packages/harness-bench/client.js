@@ -148,6 +148,16 @@ window.__ModuleLoader__.load({
         benchmarkCriteria: 'Benchmark task outcomes (agent + harness)',
         benchmarkCoverage: 'Coverage',
         benchmarkIncomplete: 'Partial coverage — not a full benchmark result.',
+        benchmarkUsage: 'Usage',
+        benchmarkUsageUnavailable: 'Usage was not captured for this run.',
+        benchmarkUsageCoverage: 'Trials with usage',
+        benchmarkTokens: 'tokens',
+        benchmarkCacheRead: 'Cache read',
+        benchmarkCacheWrite: 'Cache write',
+        benchmarkCost: 'Cost',
+        benchmarkCostUnavailable: 'cost unavailable (missing usage or exact model price)',
+        benchmarkCostProvider: 'provider-reported',
+        benchmarkCostEstimate: 'estimated',
         benchmarkCriterion: 'Criterion',
         benchmarkValue: 'Result',
         benchmarkUnit: 'Unit',
@@ -312,6 +322,16 @@ window.__ModuleLoader__.load({
         benchmarkCriteria: 'Kết quả task benchmark (agent + harness)',
         benchmarkCoverage: 'Độ phủ',
         benchmarkIncomplete: 'Độ phủ chưa đủ — đây không phải kết quả benchmark đầy đủ.',
+        benchmarkUsage: 'Mức dùng',
+        benchmarkUsageUnavailable: 'Lượt chạy này không ghi nhận được usage.',
+        benchmarkUsageCoverage: 'Lượt có usage',
+        benchmarkTokens: 'token',
+        benchmarkCacheRead: 'Cache đọc',
+        benchmarkCacheWrite: 'Cache ghi',
+        benchmarkCost: 'Chi phí',
+        benchmarkCostUnavailable: 'chưa có chi phí (thiếu usage hoặc giá model chính xác)',
+        benchmarkCostProvider: 'do provider báo',
+        benchmarkCostEstimate: 'ước tính',
         benchmarkCriterion: 'Tiêu chí',
         benchmarkValue: 'Kết quả',
         benchmarkUnit: 'Đơn vị',
@@ -1618,6 +1638,29 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
                 { className: 'hb-note', key: `coverage-${card.runId}` },
                 `${card.benchmark}${card.track ? ` / ${card.track}` : ''} · ${t('benchmarkCoverage')}: ${coverage.scoredTasks ?? 0}/${coverage.expectedTasks ?? 0} scored · ${coverage.unscoredTasks ?? 0} unscored · ${scopeText}${coverage.complete ? '' : ` · ${t('benchmarkIncomplete')}`}`,
               );
+            }),
+          );
+          body.push(
+            ...benchmarkCards.map((card) => {
+              const usage = card.usage;
+              const prefix = `${card.benchmark}${card.track ? ` / ${card.track}` : ''} · ${t('benchmarkUsage')}: `;
+              const key = `usage-${card.benchmarkId}-${card.track || ''}-${card.runId}`;
+              if (!usage) {
+                return h('p', { className: 'hb-note', key }, `${prefix}${t('benchmarkUsageUnavailable')}`);
+              }
+              const cost = Number.isFinite(usage.costUsd)
+                ? `$${usage.costUsd.toFixed(6)} (${usage.costBasis === 'provider-reported' ? t('benchmarkCostProvider') : t('benchmarkCostEstimate')})`
+                : t('benchmarkCostUnavailable');
+              const detail = [
+                `${formatNumber(usage.totalTokens)} ${t('benchmarkTokens')}`,
+                `${t('input')} ${formatNumber(usage.inputTokens)}`,
+                `${t('benchmarkCacheRead')} ${formatNumber(usage.cacheReadTokens)}`,
+                `${t('benchmarkCacheWrite')} ${formatNumber(usage.cacheWriteTokens)}`,
+                `${t('output')} ${formatNumber(usage.outputTokens)}`,
+                `${t('benchmarkUsageCoverage')} ${usage.trialsWithUsage}/${usage.trials}`,
+                `${t('benchmarkCost')}: ${cost}`,
+              ].join(' · ');
+              return h('p', { className: 'hb-note', key }, `${prefix}${detail}`);
             }),
           );
           body.push(
