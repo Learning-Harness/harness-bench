@@ -211,14 +211,18 @@ export async function runPreflight(options) {
     ),
   );
 
-  const credentials = credentialPresence([config.benchmark.credentials.modelEnv, 'DEEPSEEK_API_KEY'], env);
+  // The default is DEEPSEEK_API_KEY, so avoid reporting the same missing
+  // variable twice. The benchmark process checks its own environment; DSH's
+  // saved Models credentials are not implicitly forwarded to Harbor.
+  const modelCredentialNames = [...new Set([config.benchmark.credentials.modelEnv, 'DEEPSEEK_API_KEY'])];
+  const credentials = credentialPresence(modelCredentialNames, env);
   shared.push(
     check(
       'credential-model',
       'Model credential',
       credentials.present.length > 0 ? 'ok' : 'blocked',
       credentials.present.length > 0 ? `present: ${credentials.present.join(', ')}` : `missing: ${credentials.missing.join(', ')}`,
-      'Export the provider key for the benchmark model. The value is never written to a run log.',
+      `Set ${modelCredentialNames.join(' or ')} in the DSH process environment for the benchmark runner. A key saved in DSH Settings → Models is not forwarded automatically. The value is never written to a run log.`,
     ),
   );
 
