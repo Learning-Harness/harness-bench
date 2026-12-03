@@ -361,6 +361,20 @@ await testAsync('panel write route rejects a wrong token and accepts the injecte
     },
   };
   engine.serve(fakeServer);
+  let injectBootRows;
+  engine.registerIndexInjections({
+    on(event, listener) {
+      assert.equal(event, 'webserver/index-inject');
+      injectBootRows = listener;
+      return () => {};
+    },
+  });
+  const bootRows = [];
+  injectBootRows(bootRows);
+  assert.deepEqual(bootRows, [
+    { kind: 'global', name: '__HARNESS_BENCH_API__', value: config.routePath },
+    { kind: 'global', name: '__HARNESS_BENCH_TOKEN__', value: engine.runToken },
+  ]);
   const route = routes.find((item) => item.path === `${config.routePath}/benchmark-run`);
   assert.ok(route?.handler, 'POST-capable handler route');
   const request = (method, body, headers) => {

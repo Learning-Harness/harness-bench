@@ -86,6 +86,25 @@ export class BenchEngine {
     return this.benchmarkRunner.status();
   }
 
+  /**
+   * Values the panel needs before its client bundle starts. DSH consumes these
+   * rows for both served pages and Desktop's static boot payload; tapIndex alone
+   * only affects pages rendered by the HTTP fallback.
+   */
+  indexInjections() {
+    return [
+      { kind: 'global', name: '__HARNESS_BENCH_API__', value: this.config.routePath },
+      { kind: 'global', name: '__HARNESS_BENCH_TOKEN__', value: this.runToken },
+    ];
+  }
+
+  /** Attach the panel's startup globals to DSH's per-document boot payload. */
+  registerIndexInjections(context) {
+    return context.on('webserver/index-inject', (table) => {
+      table.push(...this.indexInjections());
+    });
+  }
+
   /** Start one run in the background. Returns the initial manifest immediately. */
   startBenchmarkRun(input = {}) {
     return this.benchmarkRunner.start({
