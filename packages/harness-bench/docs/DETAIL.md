@@ -335,11 +335,12 @@ body is bounded to 16 KB and must be `application/json`.
       timeoutMs: 86400000
       allowInstall: true
       includePreview: false
-      cacheDir: 'D:\harness-bench-cache'
       credentials:
         modelEnv: DEEPSEEK_API_KEY
         judgeEnv: JUDGE_API_KEY
 ```
+
+`cacheDir` is optional. If omitted, benchmark data is stored under the current user's Harness Bench data directory.
 
 `allowInstall: false` turns provisioning into a blocker instead of running
 installers. `includePreview: true` only lifts the preview gate; it does not
@@ -472,7 +473,6 @@ Thêm harness mới: tạo `src/adapters/<id>.js` export `{ id, detect(records),
 - id: harness-bench
   name: '@local/harness-bench'
   config:
-    resultsDir: 'D:\harness-bench\runs'
     weights:            # chỉ cho phần Năng lực harness; Q không có trọng số ở đây
       tokens: 0.3
       logging: 0.3

@@ -52,9 +52,23 @@ packages/harness-bench/
   docs/DETAIL.md           tài liệu hiển thị trong trang plugin
 ```
 
-## Cài
+## Cài từ GitHub
 
-Trong DSH Desktop: **Plugins → Add plugin → chọn thư mục** `D:\harness-bench\packages\harness-bench`, hoặc để agent gọi `plugin_manager` với `install_bundle` và target là đường dẫn tuyệt đối đó.
+Trong DSH Desktop, mở **Plugins → Add plugin** và nhập vào ô **Package / plugin**:
+
+```
+github:Learning-Harness/harness-bench#main&path:/packages/harness-bench
+```
+
+Đường dẫn `path` trỏ thẳng vào package DSH trong repo. Không cài repo root: đó là workspace, không phải bundle. Để **Registry** ở mặc định (npmjs); GitHub URL không phải địa chỉ registry. DSH tải bundle từ GitHub và dùng npm registry để tìm các package phụ thuộc của profile.
+
+Cài bằng CLI vào profile Desktop:
+
+```powershell
+dsh plugin --profile desktop add "github:Learning-Harness/harness-bench#main&path:/packages/harness-bench"
+```
+
+Nếu log lỗi có URL dạng `github.com/Learning-Harness/harness-bench/@deepseek-ai%2F...`, kiểm tra Registry đang chọn trong hộp cài plugin. Đặt lại Registry về `https://registry.npmjs.org/` rồi thử lại; không đặt URL repo GitHub vào ô Registry. Đây là cấu hình của DSH/pnpm trên máy cài, không phải API key hay cấu hình bên trong Harness Bench.
 
 Sau khi cài (hoặc reload plugin sau khi cập nhật), panel **Harness Bench** xuất hiện dưới ô soạn tin, có khối **Trực tiếp · phiên này** cập nhật theo từng event của phiên đang mở.
 
