@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Harness Bench",
-    "description": "Đo harness agent trực tiếp khi phiên DSH đang chạy (token, cache, context, lượt gọi tool/skill/MCP/subagent, cảnh báo ngưỡng, bảng điểm cuối mỗi lượt), đồng thời chấm log đã lưu và dự án đã xong."
-  }
-}

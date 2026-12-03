@@ -272,7 +272,7 @@ The catalog currently maps these primary measures:
 
 Use `harness_bench_benchmark_criteria` to inspect the mapping. `harness_bench_benchmark_import` imports a JSON report normalized from a benchmark's official runner/evaluator; it preserves independent metric scales. The panel combines the latest result for each benchmark (and each WorkBuddy track) into one flat criteria table. Schema version 1 requires a pinned benchmark version and split/scope, complete per-task status records, explicit scored/unscored counts, and the benchmark's required core metric records. A missing metric must be represented as `status: "unscored"`, not omitted. The importer rejects inconsistent coverage and does not calculate a composite.
 
-**Current boundary:** the one-click runner is implemented. Terminal-Bench 2.1 has a ready Harbor route through the bundled DSH installed agent. SWE-bench Pro V2, WorkBuddy-Bench, JobBench and Harvey LAB remain `preview`: their commands, pins and parsers exist, but their official execution route cannot yet host an unchanged DSH agent, so a run records `blocked` instead of a score. The existing `harness_bench_run` remains the internal DSH task runner and its Q is not an official score from any of those benchmarks.
+**Current boundary:** official benchmark preflight and run controls are not shown in the scorecard UI. Use the host tools to check readiness and start a supported evaluator. Terminal-Bench 2.1 has a ready Harbor route through the bundled DSH installed agent. SWE-bench Pro V2, WorkBuddy-Bench, JobBench and Harvey LAB remain `preview`: their commands, pins and parsers exist, but their official execution route cannot yet host an unchanged DSH agent, so a run records `blocked` instead of a score. The existing `harness_bench_run` remains the internal DSH task runner and its Q is not an official score from any of those benchmarks.
 
 Normalized report shape:
 
@@ -299,12 +299,14 @@ Normalized report shape:
 
 The example's task count is illustrative; use the authoritative task count from the pinned dataset manifest. `scope.fullBenchmark` must be true only when the run includes every task in that manifest. `datasetRevision`, `runner.version` and `evaluator.version` must identify immutable revisions, not moving branch names. A scoped run can be imported and displayed, but its coverage is marked partial and it must not be presented as the full benchmark score.
 
-### One-click benchmark runs
+### Host-side benchmark runner
 
-The panel's **Run evaluation** button starts a Host-side run. The plugin never
-runs a benchmark task in its own process: each adapter launches that benchmark's
-official runner, which places the task in its sandbox. The official
-verifier/judge remains the scoring authority.
+The scorecard panel does not include official-run controls; it displays normalized
+results imported from evaluator output. Use `harness_bench_benchmark_preflight`
+to check readiness and `harness_bench_benchmark_run` to start a supported
+Host-side run. The plugin never runs a benchmark task in its own process: each
+adapter launches that benchmark's official runner, which places the task in its
+sandbox. The official verifier/judge remains the scoring authority.
 
 The flow is:
 
@@ -312,7 +314,7 @@ The flow is:
 2. **Provision** — a missing git checkout is cloned and verified at the manifest commit; a missing Hugging Face snapshot is fetched at the pinned revision and marked `.ready.json`; a Harbor Hub dataset is pulled by Harbor itself and the job lock records the resolved revision. Every step is idempotent and aborts on a revision mismatch.
 3. **Run** — the adapter executes the pinned official command with an argv (no shell), a bounded timeout, a cancellation signal and streamed output. The per-benchmark log is redacted before it is written.
 4. **Normalize** — the adapter reads the official artifacts, groups trials by task, and emits one normalized scorecard per benchmark (and one per WorkBuddy track). `normalizeBenchmarkResult` rejects an undeclared metric, a missing core metric, inconsistent coverage, or a full-scope claim without the official task population.
-5. **Persist** — `~/.dsh/harness-bench/benchmark-runs/<runId>/manifest.json` records the pins, preflight snapshot, per-benchmark status, command, job directory, log path and result ids. Native results are saved through the existing benchmark-results store, so the panel's one criteria table updates.
+5. **Persist** — `~/.dsh/harness-bench/benchmark-runs/<runId>/manifest.json` records the pins, preflight snapshot, per-benchmark status, command, job directory, log path and result ids. Native results are saved through the existing benchmark-results store and appear in the results tab.
 
 Each Harbor trial also carries a separate `usage` record sourced from DSH's
 provider usage events. Input, cache-read, cache-write and output tokens are

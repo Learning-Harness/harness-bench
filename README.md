@@ -54,18 +54,18 @@ packages/harness-bench/
 
 ## Cài từ GitHub
 
-Trong DSH Desktop, mở **Plugins → Add plugin** và nhập đúng URL repo vào ô **Package / plugin**:
+Trong DSH Desktop, mở **Plugins → Add plugin** và nhập vào ô **Package / plugin**:
 
 ```
-https://github.com/Learning-Harness/harness-bench
+github:Learning-Harness/harness-bench#main&path:/packages/harness-bench
 ```
 
-Repo root khai báo bundle DSH và dùng các entrypoint tương đối, nên người cài chỉ cần URL repo; không phải chọn thư mục con hay sửa đường dẫn theo máy. Để **Registry** ở mặc định (npmjs); URL GitHub điền vào ô **Package / plugin**, không phải ô Registry.
+Đường dẫn `path` trỏ thẳng vào package DSH trong repo. Không cài repo root: đó là workspace, không phải bundle. Đường dẫn phải kết thúc ở `harness-bench`, không thêm dấu chấm. Để **Registry** ở mặc định (npmjs); GitHub URL không phải địa chỉ registry.
 
 Cài bằng CLI vào profile Desktop:
 
 ```powershell
-dsh plugin --profile desktop add "https://github.com/Learning-Harness/harness-bench"
+dsh plugin --profile desktop add "github:Learning-Harness/harness-bench#main&path:/packages/harness-bench"
 ```
 
 Nếu log lỗi có URL dạng `github.com/Learning-Harness/harness-bench/@deepseek-ai%2F...`, kiểm tra Registry đang chọn trong hộp cài plugin. Đặt lại Registry về `https://registry.npmjs.org/` rồi thử lại; không đặt URL repo GitHub vào ô Registry. Đây là cấu hình của DSH/pnpm trên máy cài, không phải API key hay cấu hình bên trong Harness Bench.
@@ -130,7 +130,7 @@ Chế độ **Project**: 2 trục, mặc định Evidence 45% / Effectiveness 55
 
 Plugin có catalog chỉ số task-outcome theo cách hiển thị một bảng tiêu chí chung, giữ tên và thang điểm gốc của evaluator: Terminal-Bench 2.1, SWE-bench Pro V2, WorkBuddy-Bench, JobBench và Harvey LAB. Đây là kết quả của hệ thống model + agent + harness chạy theo protocol benchmark, không phải phép đo trực tiếp chất lượng harness. Chúng có thể dùng để so harness khi cố định model, task, công cụ, ngân sách và evaluator; **không có điểm tổng giữa benchmark**. Mỗi metric kèm nguồn evaluator và độ phủ task.
 
-Panel có nút **Chạy đánh giá** (và **Chạy thử** cho smoke scope). Một lần chạy đi qua: preflight (Docker, disk, network, credential presence, pinned runner/dataset) → chuẩn bị input còn thiếu → chạy official runner trong sandbox → official evaluator → chuẩn hóa kết quả vào bảng. Mỗi benchmark giữ manifest, revision dataset, job directory, log đã redact, task lỗi/chưa chấm và coverage riêng. Không có composite giữa các benchmark.
+Panel không có nút chạy benchmark chính thức; nó hiển thị kết quả evaluator đã được nhập vào. Dùng `harness_bench_benchmark_preflight` để kiểm tra điều kiện và `harness_bench_benchmark_run` để chạy evaluator được hỗ trợ. Lượt chạy đi qua preflight (Docker, disk, network, credential presence, pinned runner/dataset) → chuẩn bị input còn thiếu → chạy official runner trong sandbox → official evaluator → chuẩn hóa kết quả. Mỗi benchmark giữ manifest, revision dataset, job directory, log đã redact, task lỗi/chưa chấm và coverage riêng. Không có composite giữa các benchmark.
 
 Trạng thái adapter hiện tại:
 
@@ -155,7 +155,7 @@ Cấu hình tối thiểu cho một lần chạy:
       # preview: true                  # chỉ bật khi đã xác minh route preview
 ```
 
-Cần `DEEPSEEK_API_KEY` trong môi trường của tiến trình DSH; key không bao giờ được ghi vào log/manifest. Với SWE-bench Pro V2 còn cần `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET`; JobBench cần `JUDGE_API_KEY`; Harvey LAB cần key của hai judge. Xem [DETAIL](packages/harness-bench/docs/DETAIL.md#one-click-benchmark-runs) để biết contract đầy đủ.
+Cần `DEEPSEEK_API_KEY` trong môi trường của tiến trình DSH; key không bao giờ được ghi vào log/manifest. Với SWE-bench Pro V2 còn cần `MODAL_TOKEN_ID`/`MODAL_TOKEN_SECRET`; JobBench cần `JUDGE_API_KEY`; Harvey LAB cần key của hai judge. Xem [DETAIL](packages/harness-bench/docs/DETAIL.md#host-side-benchmark-runner) để biết contract đầy đủ.
 
 `harness_bench_benchmark_criteria` trả mapping, `harness_bench_benchmark_preflight` kiểm tra máy, `harness_bench_benchmark_run` bắt đầu/theo dõi/huỷ một lần chạy, và `harness_bench_benchmark_import` nhập JSON đã chuẩn hóa từ runner bên ngoài. Importer vẫn là đường dự phòng cho kết quả official có sẵn; nó không tự chạy benchmark.
 

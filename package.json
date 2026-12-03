@@ -1,37 +1,9 @@
 {
-  "name": "@local/harness-bench",
+  "name": "harness-bench-workspace",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Harness Bench DSH plugin bundle.",
-  "exports": {
-    ".": "./index.js",
-    "./client": "./client.js",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg"
-  },
-  "files": [
-    "README.md",
-    "index.js",
-    "client.js",
-    "cordis.patch.yml",
-    "locale/*.json",
-    "icon.svg",
-    "packages/harness-bench/**"
-  ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation",
-        "@deepseek-ai/dsh-client-ui-sidebar-right"
-      ]
-    }
-  },
+  "description": "Workspace for the Harness Bench DSH plugin bundle.",
   "scripts": {
     "test": "node packages/harness-bench/test/run.mjs && node packages/harness-bench/test/pricing.mjs"
   }
