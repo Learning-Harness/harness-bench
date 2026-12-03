@@ -184,6 +184,39 @@ export const DEFAULT_RUNNER = {
   env: {},
 };
 
+/** One-click official benchmark runs (see src/benchmarks/manifests.js). */
+export const DEFAULT_BENCHMARK = {
+  enabled: true,
+  // Native benchmark output and runner caches. Kept outside the bundle so a
+  // plugin update never deletes a downloaded dataset.
+  cacheDir: null,
+  jobsDir: null,
+  selected: [
+    'terminal-bench-2.1',
+    'swe-bench-pro-v2',
+    'workbuddy-bench-v1',
+    'jobbench-main',
+    'harvey-lab',
+  ],
+  model: null,
+  // Harbor model endpoint allowlist for the locked SWE-bench Pro V2 protocol.
+  modelHost: null,
+  trialConcurrency: 2,
+  trials: {},
+  timeoutMs: 24 * 60 * 60 * 1000,
+  networkTimeoutMs: 15000,
+  allowInstall: true,
+  includePreview: false,
+  credentials: {
+    modelEnv: 'DEEPSEEK_API_KEY',
+    judgeEnv: 'JUDGE_API_KEY',
+  },
+  agent: {
+    dshVersion: '0.2.2-rc.5',
+    nodeVersion: '24.11.0',
+  },
+};
+
 export const DEFAULTS = {
   dataDir: null,
   resultsDir: null,
@@ -200,6 +233,7 @@ export const DEFAULTS = {
   harness: {},
   live: DEFAULT_LIVE,
   runner: DEFAULT_RUNNER,
+  benchmark: DEFAULT_BENCHMARK,
 };
 
 /**
@@ -226,12 +260,27 @@ export function resolveConfig(raw, packageDir) {
     harnessUi: { ...DEFAULT_HARNESS_UI, ...(input.harnessUi ?? {}) },
     live: { ...DEFAULT_LIVE, ...(input.live ?? {}) },
     runner: { ...DEFAULT_RUNNER, ...(input.runner ?? {}) },
+    benchmark: {
+      ...DEFAULT_BENCHMARK,
+      ...(input.benchmark ?? {}),
+      credentials: { ...DEFAULT_BENCHMARK.credentials, ...(input.benchmark?.credentials ?? {}) },
+      agent: { ...DEFAULT_BENCHMARK.agent, ...(input.benchmark?.agent ?? {}) },
+      trials: { ...DEFAULT_BENCHMARK.trials, ...(input.benchmark?.trials ?? {}) },
+    },
   };
   merged.dataDir = typeof input.dataDir === 'string' && input.dataDir ? input.dataDir : packageDir;
   merged.resultsDir =
     typeof input.resultsDir === 'string' && input.resultsDir
       ? input.resultsDir
       : path.join(os.homedir(), '.dsh', 'harness-bench');
+  merged.benchmark.cacheDir =
+    typeof input.benchmark?.cacheDir === 'string' && input.benchmark.cacheDir
+      ? input.benchmark.cacheDir
+      : path.join(merged.resultsDir, 'benchmarks');
+  merged.benchmark.jobsDir =
+    typeof input.benchmark?.jobsDir === 'string' && input.benchmark.jobsDir
+      ? input.benchmark.jobsDir
+      : path.join(merged.resultsDir, 'jobs');
   merged.routePath = normalizeRoute(merged.routePath);
   return merged;
 }

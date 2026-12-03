@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { normalize } from './adapters/index.js';
 import { loadSuite, loadTask, listSuites } from './dataset.js';
 import { auditProject } from './project/audit.js';
@@ -17,8 +18,12 @@ import { sessionFigures } from './metrics/session.js';
 import { readSessionFile } from './session-file.js';
 import { Store } from './store.js';
 import { aggregateRuns } from './stats.js';
-import { slug, stamp } from './util.js';
+import { sha256, slug, stamp } from './util.js';
 import { evaluateInspiredCriteria } from './benchmarks/inspired-criteria.js';
+import { benchmarkCriteriaView, normalizeBenchmarkResult } from './benchmarks/catalog.js';
+import { benchmarkAdapters } from './benchmarks/adapters/index.js';
+import { BenchmarkRunner } from './benchmarks/orchestrator.js';
+import { runPreflight } from './benchmarks/preflight.js';
 
 export class BenchEngine {
   constructor(config) {
@@ -26,6 +31,11 @@ export class BenchEngine {
     this.store = new Store(config.resultsDir);
     /** LiveMonitor while the plugin runs inside a DSH Host; null in tests and CLI use. */
     this.live = null;
+    /** One-click benchmark runner: preflight → provision → official runner → normalize. */
+    this.benchmarkRunner = new BenchmarkRunner(config, { adapters: benchmarkAdapters(), store: this.store });
+    /** Same-origin write capability for the panel's Run buttons. */
+    this.runToken = randomBytes(24).toString('hex');
+    this.preflightCache = { at: 0, key: '', value: null };
   }
 
   /** Live sessions and their turn-end scorecards (empty when not running live). */
@@ -35,6 +45,79 @@ export class BenchEngine {
 
   suites() {
     return listSuites(this.config.dataDir);
+  }
+
+  /** The criterion-first map used by native benchmark integrations. */
+  benchmarkCriteria() {
+    return benchmarkCriteriaView();
+  }
+
+  /** Import a normalized result emitted by an official benchmark runner. */
+  importBenchmarkResult(input = {}) {
+    if (typeof input.source !== 'string' || !input.source.trim()) throw new Error('source must be an absolute path to a normalized benchmark result JSON');
+    const source = path.resolve(input.source.trim());
+    const stat = fs.statSync(source);
+    if (!stat.isFile()) throw new Error(`benchmark result source is not a file: ${source}`);
+    if (stat.size > this.config.maxSourceBytes) throw new Error(`benchmark result is too large (${stat.size} bytes; limit ${this.config.maxSourceBytes})`);
+    const text = fs.readFileSync(source, 'utf8');
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch (error) {
+      throw new Error(`invalid benchmark result JSON: ${error?.message ?? error}`);
+    }
+    const normalized = normalizeBenchmarkResult(raw);
+    const externalRunId = normalized.runId;
+    const runId = this.nextRunId({ harness: { name: `benchmark-${normalized.benchmarkId}` } }, '-native');
+    const scorecard = {
+      ...normalized,
+      runId,
+      externalRunId,
+      sourceFile: source,
+      sourceSha256: sha256(text),
+      saved: input.save !== false,
+    };
+    const saved = input.save === false ? null : this.store.saveBenchmarkResult(scorecard);
+    return { scorecard, saved };
+  }
+
+  /** Current/latest one-click run, adapters and per-benchmark support. */
+  benchmarkStatus() {
+    return this.benchmarkRunner.status();
+  }
+
+  /** Start one run in the background. Returns the initial manifest immediately. */
+  startBenchmarkRun(input = {}) {
+    return this.benchmarkRunner.start({
+      benchmarks: input.benchmarks,
+      scope: input.scope,
+      includePreview: input.includePreview === true,
+    });
+  }
+
+  cancelBenchmarkRun() {
+    return this.benchmarkRunner.cancel();
+  }
+
+  /**
+   * Preflight for the panel. Results are cached briefly because the checks run
+   * Docker, git and network probes; an explicit refresh bypasses the cache.
+   */
+  async benchmarkPreflight({ refresh = false, includePreview } = {}) {
+    const ids = this.config.benchmark.selected ?? [];
+    const key = `${ids.join(',')}|${includePreview === true}`;
+    const now = Date.now();
+    if (!refresh && this.preflightCache.value && this.preflightCache.key === key && now - this.preflightCache.at < 30_000) {
+      return { ...this.preflightCache.value, cached: true };
+    }
+    const value = await runPreflight({
+      config: this.config,
+      benchmarkIds: ids,
+      includePreview: includePreview === true || this.config.benchmark.includePreview,
+      env: process.env,
+    });
+    this.preflightCache = { at: now, key, value };
+    return value;
   }
 
   suite(id) {
@@ -344,8 +427,107 @@ export class BenchEngine {
     disposers.push(
       webServer.register({
         kind: 'exact',
+        path: `${base}/benchmark-criteria`,
+        resource: async () => json({ criteria: this.benchmarkCriteria() }),
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
         path: `${base}/comparisons`,
         resource: async () => json({ comparisons: this.comparisons() }),
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/benchmark-latest`,
+        resource: async () => {
+          const scorecards = this.store.latestBenchmarkResults();
+          return json(scorecards.length ? { empty: false, scorecards } : { empty: true, scorecards: [] });
+        },
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/benchmark-preflight`,
+        resource: async (request) => {
+          const url = new URL(request.url);
+          const refresh = url.searchParams.get('refresh') === '1';
+          const includePreview = url.searchParams.get('preview') === '1';
+          try {
+            const preflight = await this.benchmarkPreflight({ refresh, includePreview });
+            return json(preflight);
+          } catch (error) {
+            return new Response(JSON.stringify({ error: String(error?.message ?? error) }), {
+              status: 500,
+              headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+            });
+          }
+        },
+      }),
+    );
+
+    // One handler owns GET (status) and POST (start) so the route table keeps
+    // one owner for the path. Writes require the per-process capability token
+    // injected into the page; reads are unauthenticated like the other routes.
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/benchmark-run`,
+        handler: async (req, res) => {
+          if (req.method === 'GET' || req.method === 'HEAD') {
+            const body = JSON.stringify(this.benchmarkStatus());
+            res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(req.method === 'HEAD' ? undefined : body);
+            return;
+          }
+          if (req.method !== 'POST') {
+            res.writeHead(405, { allow: 'GET, HEAD, POST' });
+            res.end();
+            return;
+          }
+          const denied = authorizeWrite(req, this.runToken);
+          if (denied) {
+            res.writeHead(denied === 413 ? 413 : denied === 415 ? 415 : 403, { 'content-type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ error: denied === 413 ? 'request body is too large' : denied === 415 ? 'content-type must be application/json' : 'write not authorized' }));
+            return;
+          }
+          try {
+            const body = await readJsonBody(req, 16 * 1024);
+            const started = await this.startBenchmarkRun(body ?? {});
+            res.writeHead(202, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(JSON.stringify({ accepted: true, run: started.run }));
+          } catch (error) {
+            const status = Number(error?.statusCode) || 400;
+            res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ error: String(error?.message ?? error) }));
+          }
+        },
+      }),
+    );
+
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/benchmark-run/cancel`,
+        handler: async (req, res) => {
+          if (req.method !== 'POST') {
+            res.writeHead(405, { allow: 'POST' });
+            res.end();
+            return;
+          }
+          const denied = authorizeWrite(req, this.runToken);
+          if (denied) {
+            res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ error: 'write not authorized' }));
+            return;
+          }
+          const result = this.cancelBenchmarkRun();
+          res.writeHead(result.cancelled ? 202 : 409, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+          res.end(JSON.stringify(result));
+        },
       }),
     );
     disposers.push(
@@ -357,11 +539,13 @@ export class BenchEngine {
     );
     if (typeof webServer.tapIndex === 'function') {
       disposers.push(
-        webServer.tapIndex((html) =>
-          html.includes('__HARNESS_BENCH_API__')
-            ? html
-            : html.replace('</head>', `<script>window.__HARNESS_BENCH_API__=${JSON.stringify(base)}</script></head>`),
-        ),
+        webServer.tapIndex((html) => {
+          const scripts = [];
+          if (!html.includes('__HARNESS_BENCH_API__')) scripts.push(`<script>window.__HARNESS_BENCH_API__=${JSON.stringify(base)}</script>`);
+          if (!html.includes('__HARNESS_BENCH_TOKEN__')) scripts.push(`<script>window.__HARNESS_BENCH_TOKEN__=${JSON.stringify(this.runToken)}</script>`);
+          if (scripts.length === 0) return html;
+          return html.replace('</head>', `${scripts.join('')}</head>`);
+        }),
       );
     }
     return () => {
@@ -382,4 +566,71 @@ function safeExists(target) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Guard the panel's write endpoints.
+ *
+ * The per-process token is injected only into the served index, so another
+ * loopback page cannot guess it; the Origin/Sec-Fetch-Site checks reject a
+ * cross-site form post even if a token ever leaks into a shared context.
+ * @returns {null|403|413|415} null when allowed, else the response status.
+ */
+function authorizeWrite(req, token) {
+  const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+  if (!contentType.startsWith('application/json')) return 415;
+  const supplied = req.headers['x-harness-bench-token'];
+  if (typeof supplied !== 'string' || supplied.length !== token.length) return 403;
+  let equal = false;
+  try {
+    equal = timingSafeEqual(Buffer.from(supplied, 'utf8'), Buffer.from(token, 'utf8'));
+  } catch {
+    equal = false;
+  }
+  if (!equal) return 403;
+  const site = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+  if (site && site !== 'same-origin' && site !== 'none') return 403;
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin) {
+    try {
+      if (new URL(origin).host !== req.headers.host) return 403;
+    } catch {
+      return 403;
+    }
+  }
+  return null;
+}
+
+function readJsonBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        const error = new Error('request body is too large');
+        error.statusCode = 413;
+        reject(error);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (size === 0) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('body must be a JSON object');
+        resolve(parsed);
+      } catch (error) {
+        const invalid = new Error(`invalid JSON body: ${String(error?.message ?? error)}`);
+        invalid.statusCode = 400;
+        reject(invalid);
+      }
+    });
+    req.on('error', reject);
+  });
 }

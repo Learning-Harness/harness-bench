@@ -178,6 +178,45 @@ window.__ModuleLoader__.load({
         droppedPoints: 'Older steps not charted',
         other: 'Other',
         bench: 'Bench',
+        benchmarkCriteria: 'Benchmark task outcomes (agent + harness)',
+        benchmarkCoverage: 'Coverage',
+        benchmarkIncomplete: 'Partial coverage — not a full benchmark result.',
+        benchmarkCriterion: 'Criterion',
+        benchmarkValue: 'Result',
+        benchmarkUnit: 'Unit',
+        benchmarkBasis: 'Measure / source',
+        benchmarkUnscored: 'Not scored',
+        benchmarkFailed: 'Failed',
+        benchmarkNotReported: 'Not reported',
+        runTitle: 'Official benchmark runs',
+        runHint: 'Preflight the machine, prepare missing pinned inputs, run each official evaluator, and put its native metrics into the table below. No cross-benchmark total.',
+        runAll: 'Run evaluation',
+        runSmoke: 'Smoke run',
+        runCancel: 'Cancel',
+        runAgain: 'Run again',
+        runRunning: 'Running',
+        runPreflight: 'Checking the environment…',
+        runUnavailable: 'Run controls are unavailable in this window.',
+        runStarted: 'Run started. Progress is recorded in the run manifest.',
+        runFailed: 'The run could not start.',
+        runDone: 'Run finished',
+        runBlocked: 'Blocked',
+        runScored: 'Scored',
+        runSkipped: 'Skipped',
+        runPending: 'Pending',
+        runPreviewOnly: 'preview — not enabled',
+        runPreview: 'preview',
+        runReady: 'ready',
+        runScope: 'Scope',
+        runModel: 'Model',
+        runChecks: 'Preflight blockers',
+        runNoBlockers: 'No blocking preflight check.',
+        runReason: 'Reason',
+        runRefresh: 'Re-check',
+        runStale: 'Environment changed? Re-check before the next run.',
+        runPartialNote: 'Missing tasks or metrics stay visible as blocked/unscored; they are never converted to zero.',
+        runResults: 'Native results',
+        runViewTable: 'See the criteria table below.',
       },
       vi: {
         language: 'Ngôn ngữ',
@@ -336,6 +375,45 @@ window.__ModuleLoader__.load({
         droppedPoints: 'Số bước cũ không vẽ',
         other: 'Khác',
         bench: 'Bench',
+        benchmarkCriteria: 'Kết quả task benchmark (agent + harness)',
+        benchmarkCoverage: 'Độ phủ',
+        benchmarkIncomplete: 'Độ phủ chưa đủ — đây không phải kết quả benchmark đầy đủ.',
+        benchmarkCriterion: 'Tiêu chí',
+        benchmarkValue: 'Kết quả',
+        benchmarkUnit: 'Đơn vị',
+        benchmarkBasis: 'Chỉ số / nguồn',
+        benchmarkUnscored: 'Chưa chấm',
+        benchmarkFailed: 'Lỗi khi chấm',
+        benchmarkNotReported: 'Không có trong kết quả',
+        runTitle: 'Chạy benchmark chính thức',
+        runHint: 'Kiểm tra máy, chuẩn bị runner/dataset đã ghim còn thiếu, chạy evaluator chính thức của từng benchmark rồi đưa chỉ số gốc vào bảng dưới. Không có điểm tổng giữa các benchmark.',
+        runAll: 'Chạy đánh giá',
+        runSmoke: 'Chạy thử',
+        runCancel: 'Huỷ',
+        runAgain: 'Chạy lại',
+        runRunning: 'Đang chạy',
+        runPreflight: 'Đang kiểm tra môi trường…',
+        runUnavailable: 'Không dùng được nút chạy trong cửa sổ này.',
+        runStarted: 'Đã bắt đầu. Tiến độ được ghi vào manifest của lần chạy.',
+        runFailed: 'Không bắt đầu được lần chạy.',
+        runDone: 'Đã xong',
+        runBlocked: 'Bị chặn',
+        runScored: 'Đã chấm',
+        runSkipped: 'Bỏ qua',
+        runPending: 'Chờ',
+        runPreviewOnly: 'preview — chưa bật',
+        runPreview: 'preview',
+        runReady: 'sẵn sàng',
+        runScope: 'Phạm vi',
+        runModel: 'Model',
+        runChecks: 'Điểm chặn trước khi chạy',
+        runNoBlockers: 'Không có kiểm tra nào chặn.',
+        runReason: 'Lý do',
+        runRefresh: 'Kiểm tra lại',
+        runStale: 'Môi trường đã đổi? Kiểm tra lại trước lần chạy sau.',
+        runPartialNote: 'Task hoặc metric thiếu vẫn hiện là bị chặn/chưa chấm; không bao giờ đổi thành 0.',
+        runResults: 'Kết quả gốc',
+        runViewTable: 'Xem bảng tiêu chí bên dưới.',
       },
     };
 
@@ -533,6 +611,25 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
 .hb-pin.is-warn{color:var(--hb-warn)}
 .hb-pin.is-crit{color:var(--hb-crit)}
 .hb-alert{font-size:12px;color:var(--dsw-alias-label-primary)}
+.hb-run{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--dsw-alias-bg-base)}
+.hb-run-head{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.hb-run-title{font-weight:600;color:var(--dsw-alias-label-primary);font-size:12px}
+.hb-run-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hb-btn{border:1px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-inverse, #fff);border-radius:7px;padding:4px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.hb-btn:hover{filter:brightness(1.05)}
+.hb-btn:disabled{opacity:.5;cursor:default;filter:none}
+.hb-btn-ghost{background:transparent;color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-border-l1);font-weight:400}
+.hb-run-note{margin:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.5}
+.hb-run-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:baseline}
+.hb-run-name{color:var(--dsw-alias-label-primary);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-run-status{font-size:11px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+.hb-run-reason{grid-column:1/-1;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.hb-run-checks{margin:0;padding-left:16px;color:var(--dsw-alias-state-warn-primary);font-size:11px;display:flex;flex-direction:column;gap:2px}
+.hb-badge-ok{color:var(--dsw-alias-state-success-primary)}
+.hb-badge-warn{color:var(--dsw-alias-state-warn-primary)}
+.hb-badge-bad{color:var(--dsw-alias-state-error-primary)}
+.hb-meta{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-meta b{color:var(--dsw-alias-label-primary);font-weight:600}
 `;
 
     function isVietnamese() {
@@ -1372,7 +1469,17 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       const [activeTab, setActiveTab] = useState('session');
       const [board, setBoard] = useState(null);
       const [comparisons, setComparisons] = useState(null);
+const [benchmarkCards, setBenchmarkCards] = useState([]);
+      const [benchmarkCatalog, setBenchmarkCatalog] = useState([]);
+      const [runStatus, setRunStatus] = useState(null);
+      const [preflight, setPreflight] = useState(null);
+      const [runBusy, setRunBusy] = useState(false);
+      const [runError, setRunError] = useState(null);
+      // Which result is shown: this session's runtime scorecard, or the latest
+      // saved run (which may be a project audit or another session).
+      const [source, setSource] = useState('session');
       const base = (typeof window !== 'undefined' && window.__HARNESS_BENCH_API__) || '/harness-bench/api';
+      const apiToken = (typeof window !== 'undefined' && window.__HARNESS_BENCH_TOKEN__) || '';
 
       const live = typeof props.useProjection === 'function' ? props.useProjection('harnessBench') : undefined;
       const sessionId = props.sessionId == null ? null : String(props.sessionId);
@@ -1393,6 +1500,90 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           setLoading(false);
         }
       }, [base, t]);
+
+      const loadBenchmark = useCallback(async () => {
+        try {
+          const [resultsResponse, criteriaResponse] = await Promise.all([
+            fetch(`${base}/benchmark-latest`, { headers: { accept: 'application/json' } }),
+            fetch(`${base}/benchmark-criteria`, { headers: { accept: 'application/json' } }),
+          ]);
+          if (resultsResponse.ok) {
+            const payload = await resultsResponse.json();
+            setBenchmarkCards(payload && payload.empty === false && Array.isArray(payload.scorecards) ? payload.scorecards : []);
+          }
+          if (criteriaResponse.ok) {
+            const payload = await criteriaResponse.json();
+            setBenchmarkCatalog(Array.isArray(payload?.criteria) ? payload.criteria : []);
+          }
+        } catch {
+          /* Native benchmark results are optional until an evaluator produces one. */
+        }
+      }, [base]);
+
+      // The Host rescores a live session at each turn end; fetch it when the
+      // projected turn count moves (and on open), not on a timer.
+      const loadRunStatus = useCallback(async () => {
+        try {
+          const response = await fetch(`${base}/benchmark-run`, { headers: { accept: 'application/json' } });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          setRunStatus(await response.json());
+        } catch {
+          setRunError(t('runUnavailable'));
+        }
+      }, [base, t]);
+
+      const loadPreflight = useCallback(async (refresh = false) => {
+        try {
+          const response = await fetch(`${base}/benchmark-preflight${refresh ? '?refresh=1' : ''}`, { headers: { accept: 'application/json' } });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          setPreflight(await response.json());
+        } catch {
+          setPreflight(null);
+        }
+      }, [base]);
+
+      const startRun = useCallback(
+        async (scope) => {
+          if (!apiToken) {
+            setRunError(t('runUnavailable'));
+            return;
+          }
+          setRunBusy(true);
+          setRunError(null);
+          try {
+            const response = await fetch(`${base}/benchmark-run`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', accept: 'application/json', 'x-harness-bench-token': apiToken },
+              body: JSON.stringify({ scope }),
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+            setRunStatus((current) => ({ ...(current || {}), running: true, run: payload.run }));
+          } catch (cause) {
+            setRunError(`${t('runFailed')} ${String(cause?.message ?? cause)}`);
+          } finally {
+            setRunBusy(false);
+          }
+        },
+        [apiToken, base, t],
+      );
+
+      const cancelRun = useCallback(async () => {
+        if (!apiToken) return;
+        setRunBusy(true);
+        try {
+          await fetch(`${base}/benchmark-run/cancel`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json', 'x-harness-bench-token': apiToken },
+            body: '{}',
+          });
+          await loadRunStatus();
+        } catch (cause) {
+          setRunError(String(cause?.message ?? cause));
+        } finally {
+          setRunBusy(false);
+        }
+      }, [apiToken, base, loadRunStatus]);
 
       const loadLive = useCallback(async () => {
         if (!sessionId) return;
@@ -1433,14 +1624,40 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         loadLive();
         loadBoard();
         loadComparisons();
-      }, [loadSaved, loadLive, loadBoard, loadComparisons]);
+        loadBenchmark();
+        loadRunStatus();
+        loadPreflight();
+      }, [loadSaved, loadLive, loadBoard, loadComparisons, loadBenchmark, loadRunStatus, loadPreflight]);
 
       useEffect(() => {
         loadSaved();
         loadLive();
         loadBoard();
         loadComparisons();
-      }, [loadSaved, loadLive, loadBoard, loadComparisons]);
+        loadBenchmark();
+      }, [loadSaved, loadLive, loadBoard, loadComparisons, loadBenchmark]);
+
+      // Run controls live in the popup/tab, so their heavier probes start only
+      // when the surface is actually opened, not on every composer mount.
+      useEffect(() => {
+        if (!open && !inTab) return;
+        loadRunStatus();
+        loadPreflight();
+      }, [open, inTab, loadRunStatus, loadPreflight]);
+
+      useEffect(() => {
+        if (!runStatus?.running || (!open && !inTab)) return undefined;
+        const timer = setInterval(loadRunStatus, 2000);
+        return () => clearInterval(timer);
+      }, [runStatus?.running, open, inTab, loadRunStatus]);
+
+      useEffect(() => {
+        const state = runStatus?.run?.state;
+        if (state === 'completed' || state === 'failed') {
+          loadBenchmark();
+          loadPreflight();
+        }
+      }, [runStatus?.run?.state, runStatus?.run?.runId, loadBenchmark, loadPreflight]);
 
       useEffect(() => {
         if (liveTurns < 1) return undefined;
@@ -1682,6 +1899,146 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       const headerParts = [headerHarness, headerModel].filter(Boolean);
       const headerSub = headerParts.length > 0 ? headerParts.join(' · ') : t('open');
       const headerSubTitle = [headerHarness, headerVersion, headerModel].filter(Boolean).join(' · ');
+
+      const run = runStatus?.run || null;
+      const runActive = Boolean(runStatus?.running || (run && ['preflight', 'provisioning', 'running', 'collecting', 'cancelling'].includes(run.state)));
+      const runStateLabel = (value) => {
+        if (!value) return '—';
+        if (value === 'completed') return t('runDone');
+        if (value === 'scored') return t('runScored');
+        if (value === 'blocked') return t('runBlocked');
+        if (value === 'failed' || value === 'interrupted') return t('runFailed');
+        if (value === 'cancelled') return t('runCancel');
+        if (value === 'running' || value === 'provisioning' || value === 'collecting' || value === 'preflight' || value === 'cancelling') return t('runRunning');
+        if (value === 'skipped') return t('runSkipped');
+        return t('runPending');
+      };
+      const runStateClass = (value) => {
+        if (['scored', 'completed'].includes(value)) return 'hb-badge-ok';
+        if (['blocked', 'failed', 'interrupted'].includes(value)) return 'hb-badge-bad';
+        return 'hb-badge-warn';
+      };
+      const blockerList = [];
+      if (preflight) {
+        for (const check of preflight.shared || []) if (check.status === 'blocked') blockerList.push(`${check.label}: ${check.detail}`);
+        for (const [id, value] of Object.entries(preflight.benchmarks || {})) {
+          const name = (runStatus?.adapters || []).find((item) => item.id === id)?.name || id;
+          for (const check of value.checks || []) if (check.status === 'blocked') blockerList.push(`${name} · ${check.label}: ${check.detail}`);
+        }
+      }
+      const uniqueBlockers = [...new Set(blockerList)];
+      const runPanel = h(
+        'section',
+        { className: 'hb-run', key: 'run-all' },
+        h(
+          'div',
+          { className: 'hb-run-head' },
+          h('span', { className: 'hb-run-title' }, t('runTitle')),
+          h(
+            'div',
+            { className: 'hb-run-actions' },
+            runActive
+              ? h('button', { type: 'button', className: 'hb-btn hb-btn-ghost', onClick: cancelRun, disabled: runBusy }, t('runCancel'))
+              : h(
+                  'button',
+                  { type: 'button', className: 'hb-btn', onClick: () => startRun('full'), disabled: runBusy || !apiToken, title: apiToken ? t('runAll') : t('runUnavailable') },
+                  run ? t('runAgain') : t('runAll'),
+                ),
+            runActive
+              ? null
+              : h('button', { type: 'button', className: 'hb-btn hb-btn-ghost', onClick: () => startRun('smoke'), disabled: runBusy || !apiToken }, t('runSmoke')),
+            h('button', { type: 'button', className: 'hb-btn hb-btn-ghost', onClick: () => loadPreflight(true), disabled: runBusy }, t('runRefresh')),
+          ),
+        ),
+        run
+          ? h(
+              'div',
+              { className: 'hb-meta' },
+              h('span', null, `${t('runRunning')}: `, h('b', null, runStateLabel(run.state))),
+              h('span', null, `${t('runScope')}: `, h('b', null, run.scope)),
+              h('span', null, `${t('runModel')}: `, h('b', null, run.model || '—')),
+            )
+          : null,
+        preflight
+          ? h(
+              'div',
+              { className: 'hb-meta' },
+              h('span', null, `${t('runChecks')}: `, h('b', { className: uniqueBlockers.length ? 'hb-badge-bad' : 'hb-badge-ok' }, uniqueBlockers.length ? String(uniqueBlockers.length) : '0')),
+              h('span', null, `Disk: `, h('b', null, preflight.freeGb == null ? '—' : `${preflight.freeGb} GB`)),
+              h('span', null, `Checked: `, h('b', null, preflight.checkedAt ? new Date(preflight.checkedAt).toLocaleTimeString() : '—')),
+            )
+          : null,
+        run
+          ? h(
+              'div',
+              { className: 'hb-run-list' },
+              ...(run.benchmarks || []).map((item) =>
+                h(
+                  'div',
+                  { className: 'hb-run-row', key: item.id },
+                  h('span', { className: 'hb-run-name', title: item.id }, item.name),
+                  h('span', { className: `hb-run-status ${runStateClass(item.status)}` }, runStateLabel(item.status)),
+                  item.reason ? h('span', { className: 'hb-run-reason', title: item.reason }, item.reason) : null,
+                ),
+              ),
+            )
+          : h(
+              'div',
+              { className: 'hb-run-list' },
+              ...(runStatus?.adapters || []).map((item) =>
+                h(
+                  'div',
+                  { className: 'hb-run-row', key: item.id },
+                  h('span', { className: 'hb-run-name', title: item.reason }, item.name),
+                  h('span', { className: `hb-run-status ${item.support === 'ready' ? 'hb-badge-ok' : 'hb-badge-warn'}` }, item.support === 'ready' ? t('runReady') : t('runPreview')),
+                ),
+              ),
+            ),
+        uniqueBlockers.length > 0
+          ? h('ul', { className: 'hb-run-checks' }, uniqueBlockers.slice(0, 6).map((line, index) => h('li', { key: `${index}-${line}` }, line)))
+          : preflight
+            ? h('p', { className: 'hb-run-note' }, t('runNoBlockers'))
+            : null,
+        runError ? h('p', { className: 'hb-err' }, runError) : null,
+        h('p', { className: 'hb-run-note' }, t('runHint')),
+        h('p', { className: 'hb-run-note' }, t('runPartialNote')),
+        apiToken ? null : h('p', { className: 'hb-err' }, t('runUnavailable')),
+      );
+
+      body.push(runPanel);
+
+      if (benchmarkCatalog.length > 0) {
+        const rows = benchmarkCatalog.flatMap((column) => column.measures.map((definition) => {
+          const relatedCards = benchmarkCards.filter((candidate) => candidate.benchmarkId === definition.benchmarkId);
+          const card = relatedCards.find((candidate) => candidate.metrics?.some((metric) => metric.id === definition.id)) || relatedCards[0];
+          const metric = card?.metrics?.find((candidate) => candidate.id === definition.id);
+          const source = metric?.source || definition.source;
+          return h('tr', { key: `${definition.benchmarkId}-${definition.id}` },
+            h('td', { title: metric?.evidence || '' }, `${column.label} · ${definition.label}`),
+            h('td', { className: 'hb-num' }, !card ? t('benchmarkNotRun') : !metric ? t('benchmarkNotReported') : metric.status === 'scored' ? String(metric.value) : metric.status === 'failed' ? t('benchmarkFailed') : t('benchmarkUnscored')),
+            h('td', null, metric?.unit || definition.unit || '—'),
+            h('td', { title: source || '' }, `${definition.nativeMetric} · ${definition.benchmark}${card?.track ? ` / ${card.track}` : ''} · ${card?.version || definition.version}`),
+          );
+        }));
+        body.push(h('div', { className: 'hb-section', key: 'benchmark-title' }, t('benchmarkCriteria')));
+        body.push(...benchmarkCards.map((card) => {
+          const coverage = card.coverage || {};
+          const scope = card.scope || {};
+          const scopeText = scope.fullBenchmark ? 'full benchmark' : `scoped: ${scope.name || 'subset'}`;
+          return h('p', { className: 'hb-note', key: `coverage-${card.runId}` }, `${card.benchmark}${card.track ? ` / ${card.track}` : ''} · ${t('benchmarkCoverage')}: ${coverage.scoredTasks ?? 0}/${coverage.expectedTasks ?? 0} scored · ${coverage.unscoredTasks ?? 0} unscored · ${scopeText}${coverage.complete ? '' : ` · ${t('benchmarkIncomplete')}`}`);
+        }));
+        body.push(h('div', { className: 'hb-table-wrap', key: 'benchmark-table-wrap' },
+          h('table', { className: 'hb-table' },
+            h('thead', null, h('tr', null,
+              h('th', null, t('benchmarkCriterion')),
+              h('th', { className: 'hb-num' }, t('benchmarkValue')),
+              h('th', null, t('benchmarkUnit')),
+              h('th', null, t('benchmarkBasis')),
+            )),
+            h('tbody', null, ...rows),
+          ),
+        ));
+      }
 
       const header = h(
         'header',

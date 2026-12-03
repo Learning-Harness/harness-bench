@@ -214,6 +214,125 @@ export function makeTools(engine) {
         return textResult({ suites, adapters, resultsDir: engine.config.resultsDir, text }, text);
       },
     ),
+    tool(
+      'harness_bench_benchmark_criteria',
+      'Show criterion-first task outcome measures from Terminal-Bench 2.1, SWE-bench Pro V2, WorkBuddy-Bench, JobBench and Harvey LAB. These scores describe the model-agent-harness system under a benchmark protocol; they are not direct measurements of harness quality. This lists definitions and sources; it does not run the benchmarks.',
+      {},
+      [],
+      async () => {
+        const criteria = engine.benchmarkCriteria();
+        const lines = ['# Benchmark criteria map', '', 'Each measure keeps its upstream scale and evaluator. Values from different benchmarks are not averaged into a composite.', ''];
+        for (const column of criteria) {
+          lines.push(`## ${column.label}`, '', column.description, '', '| Measure | Benchmark source | Native metric / unit | What it measures |', '| --- | --- | --- | --- |');
+          for (const item of column.measures) {
+            lines.push(`| ${item.label} | ${item.benchmark} ${item.version} | ${item.nativeMetric} · ${item.unit} | ${item.meaning.replace(/\|/g, '\\|')} |`);
+          }
+          if (column.measures.length === 0) lines.push('| — | — | — | No official measure is mapped here yet. |');
+          lines.push('');
+        }
+        lines.push('Native runner/evaluator integrations are not enabled by this catalog alone.');
+        const text = lines.join('\n');
+        return textResult({ criteria, text }, text);
+      },
+    ),
+    tool(
+      'harness_bench_benchmark_import',
+      'Import a result JSON normalized from an official benchmark runner into the shared criterion-first table. These are benchmark task outcomes for a model-agent-harness system, not standalone harness-quality scores. Preserves native metric values and units, coverage, evaluator details and per-metric unscored states; never creates a cross-benchmark total. This imports results only; it does not install or launch benchmark runners.',
+      {
+        source: { type: 'string', description: 'Absolute path to a normalized benchmark result JSON (schemaVersion 1).' },
+        save: { type: 'boolean', description: 'Persist as the latest benchmark scorecard. Defaults to true.' },
+      },
+      ['source'],
+      async (args) => {
+        const { scorecard, saved } = engine.importBenchmarkResult(args);
+        const lines = [
+          `# ${scorecard.benchmark} criteria — ${scorecard.runId}`,
+          '',
+          `Version: ${scorecard.version} · dataset ${scorecard.datasetRevision}${scorecard.split ? ` · split ${scorecard.split}` : ''}${scorecard.track ? ` · track ${scorecard.track}` : ''}`,
+          `Coverage: ${scorecard.coverage.scoredTasks}/${scorecard.coverage.expectedTasks} scored · ${scorecard.coverage.unscoredTasks} unscored · ${scorecard.scope.fullBenchmark ? 'full benchmark scope' : `partial scope: ${scorecard.scope.name}`} · ${scorecard.coverage.complete ? 'complete' : 'partial'}`,
+          `Runner: ${scorecard.runner.name} ${scorecard.runner.version} · evaluator: ${scorecard.evaluator.name} ${scorecard.evaluator.version}`,
+          '',
+          '| Criterion | Result | Unit | Status | Evidence |',
+          '| --- | ---: | --- | --- | --- |',
+        ];
+        for (const item of scorecard.metrics) {
+          const value = item.status === 'scored' ? item.value : '—';
+          lines.push(`| ${item.label} (${item.nativeMetric}) | ${value} | ${item.unit} | ${item.status} | ${cellText(item.evidence ?? '—')} |`);
+        }
+        lines.push('', 'No score is combined across criteria or benchmarks.', `Source evaluator: ${scorecard.evaluator?.name ?? 'not specified'}${scorecard.evaluator?.version ? ` ${scorecard.evaluator.version}` : ''}.`);
+        if (saved) lines.push(`Saved scorecard: ${saved.scorecardPath}`);
+        const text = lines.join('\n');
+        return textResult({ scorecard, saved, text }, text);
+      },
+    ),
+    tool(
+      'harness_bench_benchmark_run',
+      'Run the official task benchmarks end to end (preflight, provisioning, official runner, official evaluator, normalized native metrics). Actions: start (background; returns the run manifest immediately), status, cancel. This never fabricates a score: a missing runtime, credential, dataset revision or unverified adapter is recorded as blocked with the exact reason. Only Terminal-Bench 2.1 currently has a ready DSH sandbox route; the others require preview=true and may still block.',
+      {
+        action: { type: 'string', enum: ['start', 'status', 'cancel'], description: 'Defaults to "status".' },
+        benchmarks: { type: 'array', items: { type: 'string' }, description: 'Benchmark ids to run. Defaults to the configured selection.' },
+        scope: { type: 'string', enum: ['full', 'smoke'], description: 'full runs the pinned official scope; smoke runs a small explicit subset and is marked partial.' },
+        preview: { type: 'boolean', description: 'Allow adapters whose official DSH route is not verified. Defaults to false.' },
+      },
+      [],
+      async (args) => {
+        if (args.action === 'cancel') {
+          const cancelled = engine.cancelBenchmarkRun();
+          return textResult({ ...cancelled, text: cancelled.cancelled ? `Cancellation requested for ${cancelled.runId}.` : 'No active benchmark run.' });
+        }
+        if (args.action === 'start') {
+          const started = await engine.startBenchmarkRun({ benchmarks: args.benchmarks, scope: args.scope, includePreview: args.preview === true });
+          const lines = [
+            `# Benchmark run started — ${started.run.runId}`,
+            '',
+            `Scope: ${started.run.scope}${started.run.includePreview ? ' · preview adapters enabled' : ''} · model ${started.run.model ?? 'not configured'}`,
+            '',
+            '| Benchmark | Support | Status |',
+            '| --- | --- | --- |',
+            ...started.run.benchmarks.map((item) => `| ${item.name} | ${item.support} | ${item.status} |`),
+            '',
+            'The run continues in the background. Use action="status" (or the panel) for progress and results.',
+          ];
+          const text = lines.join('\n');
+          return textResult({ run: started.run, text }, text);
+        }
+        const status = engine.benchmarkStatus();
+        const run = status.run;
+        const lines = ['# Benchmark runs', ''];
+        if (!run) lines.push('_No benchmark run has started yet._');
+        else {
+          lines.push(`Latest: \`${run.runId}\` · ${run.state} · scope ${run.scope} · model ${run.model ?? 'not configured'}`, '');
+          lines.push('| Benchmark | Status | Reason |', '| --- | --- | --- |');
+          for (const item of run.benchmarks ?? []) lines.push(`| ${item.name} | ${item.status} | ${cellText(item.reason ?? '—')} |`);
+          if (run.finishedAt) lines.push('', `Finished: ${run.finishedAt}`);
+        }
+        lines.push('', '## Adapters', '');
+        for (const adapter of status.adapters) lines.push(`- \`${adapter.id}\` (${adapter.support}): ${adapter.reason}`);
+        const text = lines.join('\n');
+        return textResult({ running: status.running, run, adapters: status.adapters, text }, text);
+      },
+    ),
+    tool(
+      'harness_bench_benchmark_preflight',
+      'Check the machine before a benchmark run: Docker daemon, pinned runner, dataset cache, disk, network and credential presence. Credential values are never read into the result. Returns per-benchmark blocked reasons and remediation.',
+      {
+        refresh: { type: 'boolean', description: 'Bypass the 30-second cache. Defaults to false.' },
+        preview: { type: 'boolean', description: 'Include adapters whose official DSH route is not verified.' },
+      },
+      [],
+      async (args) => {
+        const preflight = await engine.benchmarkPreflight({ refresh: args.refresh === true, includePreview: args.preview === true });
+        const lines = ['# Benchmark preflight', '', `Checked: ${preflight.checkedAt} · free disk ${preflight.freeGb ?? '?'} GB`, '', '| Check | Status | Detail |', '| --- | --- | --- |'];
+        for (const item of preflight.shared) lines.push(`| ${item.label} | ${item.status} | ${cellText(item.detail ?? '')} |`);
+        lines.push('', '## Benchmarks', '', '| Benchmark | Status | Blockers |', '| --- | --- | --- |');
+        for (const [id, value] of Object.entries(preflight.benchmarks)) {
+          const blockers = value.checks.filter((check) => check.status === 'blocked').map((check) => `${check.label}: ${check.detail}`);
+          lines.push(`| ${id} | ${value.status} | ${cellText(blockers.join('; ') || '—')} |`);
+        }
+        const text = lines.join('\n');
+        return textResult({ preflight, text }, text);
+      },
+    ),
   ];
 }
 
