@@ -54,18 +54,18 @@ packages/harness-bench/
 
 ## Cài từ GitHub
 
-Trong DSH Desktop, mở **Plugins → Add plugin** và nhập vào ô **Package / plugin**:
+Trong DSH Desktop, mở **Plugins → Add plugin** và nhập đúng URL repo vào ô **Package / plugin**:
 
 ```
-github:Learning-Harness/harness-bench#main&path:/packages/harness-bench
+https://github.com/Learning-Harness/harness-bench/
 ```
 
-Đường dẫn `path` trỏ thẳng vào package DSH trong repo. Không cài repo root: đó là workspace, không phải bundle. Để **Registry** ở mặc định (npmjs); GitHub URL không phải địa chỉ registry. DSH tải bundle từ GitHub và dùng npm registry để tìm các package phụ thuộc của profile.
+Repo root khai báo bundle DSH và dùng các entrypoint tương đối, nên người cài chỉ cần URL repo; không phải chọn thư mục con hay sửa đường dẫn theo máy. Để **Registry** ở mặc định (npmjs); URL GitHub điền vào ô **Package / plugin**, không phải ô Registry.
 
 Cài bằng CLI vào profile Desktop:
 
 ```powershell
-dsh plugin --profile desktop add "github:Learning-Harness/harness-bench#main&path:/packages/harness-bench"
+dsh plugin --profile desktop add "https://github.com/Learning-Harness/harness-bench/"
 ```
 
 Nếu log lỗi có URL dạng `github.com/Learning-Harness/harness-bench/@deepseek-ai%2F...`, kiểm tra Registry đang chọn trong hộp cài plugin. Đặt lại Registry về `https://registry.npmjs.org/` rồi thử lại; không đặt URL repo GitHub vào ô Registry. Đây là cấu hình của DSH/pnpm trên máy cài, không phải API key hay cấu hình bên trong Harness Bench.
