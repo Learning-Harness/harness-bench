@@ -258,6 +258,9 @@ export function makeTools(engine) {
       },
       [],
       async (args) => {
+        if (!engine.config.benchmark.enabled && args.action === 'start') {
+          return textResult({ blocked: true, reason: 'Official runner is disabled. Core Live/Scan/Project does not install Harbor, Docker, or external benchmarks.' }, 'Official benchmark execution is disabled in the core profile. Import an evaluator result or explicitly enable benchmark.enabled in this plugin config to opt into external provisioning.');
+        }
         if (args.action === 'cancel') {
           const cancelled = engine.cancelBenchmarkRun();
           return textResult({ ...cancelled, text: cancelled.cancelled ? `Cancellation requested for ${cancelled.runId}.` : 'No active benchmark run.' });
@@ -304,6 +307,10 @@ export function makeTools(engine) {
       [],
       async (args) => {
         const preflight = await engine.benchmarkPreflight({ refresh: args.refresh === true, includePreview: args.preview === true });
+        if (preflight.enabled === false) {
+          const text = 'Official benchmark preflight is disabled in core mode; no Harbor, Docker, or external provisioning checks were run.';
+          return textResult({ preflight, text }, text);
+        }
         const lines = ['# Benchmark preflight', '', `Checked: ${preflight.checkedAt} · free disk ${preflight.freeGb ?? '?'} GB`, '', '| Check | Status | Detail |', '| --- | --- | --- |'];
         for (const item of preflight.shared) lines.push(`| ${item.label} | ${item.status} | ${cellText(item.detail ?? '')} |`);
         lines.push('', '## Benchmarks', '', '| Benchmark | Status | Blockers |', '| --- | --- | --- |');
@@ -398,8 +405,11 @@ function renderSummary(summary) {
     lines.push(`| ${id} | ${dimension.score ?? '—'} | ${dimension.grade} | ${weight} |`);
   }
   lines.push('');
+  const cost = Number.isFinite(summary.totals.costUsd)
+    ? `est. $${summary.totals.costUsd} (${summary.totals.priceSource ?? 'catalog'})`
+    : 'cost unavailable: no exact provider/model price';
   lines.push(
-    `Tokens: ${summary.totals.usage.total.toLocaleString('en-US')} (in ${summary.totals.usage.input.toLocaleString('en-US')}, cache ${summary.totals.usage.cacheRead.toLocaleString('en-US')}, out ${summary.totals.usage.output.toLocaleString('en-US')}) · est. $${summary.totals.costUsd}`,
+    `Tokens: ${summary.totals.usage.total.toLocaleString('en-US')} (in ${summary.totals.usage.input.toLocaleString('en-US')}, cache ${summary.totals.usage.cacheRead.toLocaleString('en-US')}, out ${summary.totals.usage.output.toLocaleString('en-US')}) · ${cost}`,
   );
   lines.push(`Calls: ${summary.totals.toolCalls} tool calls · ${summary.totals.skillLoads} skill loads · ${summary.totals.pluginCalls} extension calls`);
   if (summary.topTools.length > 0) {

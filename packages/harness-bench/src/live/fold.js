@@ -19,7 +19,7 @@ import { usageFrom } from '../run.js';
 import { classify, skillNameFrom } from '../taxonomy.js';
 
 export const LIVE_KEY = 'harnessBench';
-export const LIVE_STATE_VERSION = 2;
+export const LIVE_STATE_VERSION = 3;
 
 const MAX_ALERTS = 12;
 const MAX_NAMES = 40;
@@ -43,6 +43,9 @@ function emptyView() {
     errors: 0,
     pendingCalls: 0,
     toolMs: 0,
+    toolDurationSamples: 0,
+    toolDurationTotalMs: 0,
+    avgToolDurationMs: null,
     tokensPerCall: null,
     byCategory: Object.fromEntries(CATEGORIES.map((category) => [category, 0])),
     errorsByCategory: {},
@@ -314,12 +317,18 @@ export function makeLiveProjection(config) {
         const isError = message.isError === true || Boolean(data.error);
         const errorStreak = isError ? state.i.errorStreak + 1 : 0;
         const errors = state.v.errors + (isError ? 1 : 0);
+        const duration = started !== undefined && Number.isFinite(event.time) ? Math.max(0, event.time - started) : null;
+        const samples = state.v.toolDurationSamples + (duration === null ? 0 : 1);
+        const durationTotal = state.v.toolDurationTotalMs + (duration ?? 0);
         let next = {
           v: {
             ...state.v,
             errors,
             pendingCalls: Object.keys(pending).length,
-            toolMs: state.v.toolMs + (started !== undefined && Number.isFinite(event.time) ? Math.max(0, event.time - started) : 0),
+            toolMs: state.v.toolMs + (duration ?? 0),
+            toolDurationSamples: samples,
+            toolDurationTotalMs: durationTotal,
+            avgToolDurationMs: samples > 0 ? durationTotal / samples : null,
             lastAt: event.time ?? state.v.lastAt,
           },
           i: { ...state.i, pending, errorStreak },
@@ -388,7 +397,7 @@ function assert(condition, message) {
 /** Minimal runtime validator for the client view (the wire boundary). */
 export function parseView(value) {
   assert(isRecord(value), 'view must be an object');
-  for (const key of ['turns', 'steps', 'calls', 'errors', 'pendingCalls', 'toolMs', 'retries', 'compactions', 'approvals', 'contextTokens', 'peakContextTokens']) {
+  for (const key of ['turns', 'steps', 'calls', 'errors', 'pendingCalls', 'toolMs', 'toolDurationSamples', 'toolDurationTotalMs', 'avgToolDurationMs', 'retries', 'compactions', 'approvals', 'contextTokens', 'peakContextTokens']) {
     assert(Number.isFinite(value[key]) && value[key] >= 0, `${key} must be a non-negative number`);
   }
   assert(isRecord(value.usage) && Number.isFinite(value.usage.total), 'usage.total must be a number');

@@ -56,7 +56,11 @@ export function emptyRun(harnessName = 'unknown') {
       usage: emptyUsage(),
       contextWindow: null,
       peakContextTokens: 0,
-      costUsd: 0,
+      costUsd: null,
+      costQuote: null,
+      priceSource: null,
+      priceCurrency: null,
+      pricingStatus: 'unavailable',
     },
   };
 }

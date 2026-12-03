@@ -301,7 +301,7 @@ await testAsync('provision installs the Harbor runner for Hub datasets', async (
   const config = resolveConfig({
     resultsDir: path.join(work, 'runs-provision-hub'),
     dataDir: packageRoot,
-    benchmark: { model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-provision-hub') },
+    benchmark: { allowInstall: true, model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-provision-hub') },
   }, packageRoot);
   const calls = [];
   const provisioned = await provisionBenchmark({
@@ -320,7 +320,7 @@ await testAsync('provision registers WorkBuddy DSH track configs without writing
   const config = resolveConfig({
     resultsDir: path.join(work, 'runs-workbuddy-config'),
     dataDir: packageRoot,
-    benchmark: { model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-workbuddy-config') },
+    benchmark: { allowInstall: true, model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-workbuddy-config') },
   }, packageRoot);
   const manifest = benchmarkManifest('workbuddy-bench-v1');
   const paths = cachePaths(config, manifest.id);
@@ -366,7 +366,7 @@ await testAsync('provision reuses the pinned runner checkout on later runs', asy
   const config = resolveConfig({
     resultsDir: path.join(work, 'runs-provision-repeat'),
     dataDir: packageRoot,
-    benchmark: { model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-provision-repeat') },
+    benchmark: { allowInstall: true, model: 'deepseek/deepseek-chat', cacheDir: path.join(work, 'cache-provision-repeat') },
   }, packageRoot);
   const manifest = benchmarkManifest('workbuddy-bench-v1');
   const paths = cachePaths(config, manifest.id);

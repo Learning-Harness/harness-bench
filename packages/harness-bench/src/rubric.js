@@ -33,7 +33,7 @@ export function gradeOf(score) {
  * @returns {object} scorecard
  */
 export function buildScorecard(run, ctx) {
-  enrichRun(run, ctx.config);
+  enrichRun(run, ctx.config, ctx.price);
   const outcome = ctx.outcome ?? null;
   const dimensions = evaluateAll(run, { config: ctx.config, task: ctx.task, outcome });
   const taskDimension = dimensions.task ?? null;
@@ -93,6 +93,10 @@ export function buildScorecard(run, ctx) {
       events: run.log.events,
       usage: run.totals.usage,
       costUsd: run.totals.costUsd,
+      costQuote: run.totals.costQuote ?? null,
+      pricingStatus: run.totals.pricingStatus ?? 'unavailable',
+      priceSource: run.totals.priceSource ?? null,
+      priceCurrency: run.totals.priceCurrency ?? null,
       peakContextTokens: run.totals.peakContextTokens,
       contextWindow: run.totals.contextWindow,
       durationMs: run.durationMs,

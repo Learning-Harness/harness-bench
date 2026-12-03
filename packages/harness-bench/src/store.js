@@ -201,6 +201,7 @@ export function summarize(scorecard) {
     harness: scorecard.harness?.name ?? 'unknown',
     version: scorecard.harness?.version ?? null,
     model: scorecard.harness?.model ?? null,
+    costUsd: Number.isFinite(scorecard.totals?.costUsd) ? scorecard.totals.costUsd : null,
     task: scorecard.task ? `${scorecard.task.suite}/${scorecard.task.id}` : null,
     composite: Number.isFinite(scorecard.composite?.score) ? scorecard.composite.score : null,
     grade: scorecard.composite?.grade ?? null,

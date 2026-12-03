@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Benchmark agent harnesses on token accounting, logging fidelity, visualization, and tool/skill/plugin observability.",
+  "description": "Core live harness metrics and benchmark result viewer with the bundled dsh-cost-meter pricing engine.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -15,6 +15,7 @@
     "client.js",
     "cordis.patch.yml",
     "src",
+    "vendor/cost-meter-core",
     "suites",
     "sandbox",
     "locale/*.json",

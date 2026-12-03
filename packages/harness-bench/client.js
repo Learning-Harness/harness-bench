@@ -10,14 +10,6 @@ window.__ModuleLoader__.load({
   id: '@local/harness-bench',
   factory(require) {
     const React = require('react');
-    // Shared by the web platform; the popup portals to <body> so no ancestor
-    // transform or overflow can clip or re-anchor it.
-    let createPortal = null;
-    try {
-      createPortal = require('react-dom').createPortal || null;
-    } catch {
-      createPortal = null;
-    }
     const h = React.createElement;
     const { useCallback, useEffect, useState } = React;
 
@@ -39,10 +31,25 @@ window.__ModuleLoader__.load({
         output: 'Output',
         total: 'Total',
         cost: 'Cost (est.)',
+        costSource: 'Source',
+        costUnavailable: 'No price for this provider/model',
+        costEstimated: 'List-price estimate',
+        usageTab: 'Usage',
+        outcomeTab: 'Results',
+        historyTab: 'History',
+        currentRun: 'Current run',
+        currentStep: 'Current step',
+        latency: 'Latency',
+        failures: 'Errors',
+        provenanceMeter: 'dsh-cost-meter',
+        provenanceOverride: 'Configured price',
+        provenanceUnavailable: 'No matching price',
         calls: 'Calls',
         tools: 'Tool calls',
         skills: 'Skills',
         plugins: 'Plugins',
+        pluginCalls: 'Plugin calls',
+        subagents: 'Subagents',
         errors: 'Errors',
         topTools: 'Top tools',
         flags: 'Flags',
@@ -75,6 +82,7 @@ window.__ModuleLoader__.load({
         savedSource: 'Latest saved run',
         partial: 'partial capture',
         liveWaiting: 'Live figures update as the session runs; cost and turn summary appear after the first turn ends.',
+        estimatedCost: 'Estimated cost',
         cacheHit: 'Cache hit',
         cached: 'cached',
         context: 'Context',
@@ -120,6 +128,10 @@ window.__ModuleLoader__.load({
         sourceSession: 'This session',
         sourceBenchmark: 'Benchmark',
         sourceSaved: 'Saved run',
+        sourceCore: 'Core',
+        benchmarkCoreHelp: 'Only uses session data and imported results. No external runner is launched.',
+        tasksTitle: 'Task evaluator results',
+        tasksHelp: 'Task pass/test/rubric scores appear only when imported from a real evaluator.',
         savedProject: 'Project audit: how well the repo is harnessed (rules, skills, hooks…), not this session',
         savedSession: 'Saved session run',
         openCharts: 'Charts',
@@ -189,6 +201,16 @@ window.__ModuleLoader__.load({
         runScope: 'Scope',
         runModel: 'Model',
         activeModel: 'Detected DSH model',
+        usageTab: 'Usage',
+        outcomeTab: 'Results',
+        historyTab: 'History',
+        currentRun: 'Current run',
+        currentStep: 'Current step',
+        latency: 'Tool latency',
+        failures: 'Failures',
+        provenanceMeter: 'dsh-cost-meter',
+        provenanceOverride: 'Configured price',
+        provenanceUnavailable: 'Unpriced',
         runChecks: 'Preflight blockers',
         runNoBlockers: 'No blocking preflight check.',
         runReason: 'Reason',
@@ -214,11 +236,27 @@ window.__ModuleLoader__.load({
         cache: 'Cache',
         output: 'Đầu ra',
         total: 'Tổng',
-        cost: 'Chi phí (ước tính)',
+        cost: 'Chi phí',
+        costUnavailable: 'Chưa có giá cho provider/model này',
+        costSource: 'Nguồn',
+        costEstimated: 'Ước tính theo giá niêm yết',
+        usageTab: 'Sử dụng',
+        outcomeTab: 'Kết quả benchmark',
+        historyTab: 'Lịch sử',
+        currentRun: 'Run hiện tại',
+        currentStep: 'Bước hiện tại',
+        turnsUnit: 'lượt',
+        latency: 'Độ trễ',
+        failures: 'Lỗi',
+        provenanceMeter: 'dsh-cost-meter',
+        provenanceOverride: 'Giá cấu hình',
+        provenanceUnavailable: 'Không có giá khớp',
         calls: 'Lượt gọi',
         tools: 'Tool đã gọi',
         skills: 'Skill',
         plugins: 'Plugin',
+        pluginCalls: 'Lượt gọi plugin',
+        subagents: 'Subagent',
         errors: 'Lỗi',
         topTools: 'Tool dùng nhiều',
         flags: 'Cảnh báo',
@@ -251,6 +289,9 @@ window.__ModuleLoader__.load({
         savedSource: 'Lần chạy đã lưu gần nhất',
         partial: 'ghi nhận một phần',
         liveWaiting: 'Số liệu trực tiếp cập nhật khi phiên đang chạy; chi phí và tổng hợp lượt hiện sau lượt đầu tiên.',
+        estimatedCost: 'Chi phí ước tính',
+        costUnavailable: 'Chưa có giá cho provider/model này',
+        costEstimated: 'Ước tính theo giá niêm yết',
         cacheHit: 'Cache hit',
         cached: 'từ cache',
         context: 'Context',
@@ -296,6 +337,10 @@ window.__ModuleLoader__.load({
         sourceSession: 'Phiên này',
         sourceBenchmark: 'Benchmark',
         sourceSaved: 'Run đã lưu',
+        sourceCore: 'Core',
+        benchmarkCoreHelp: 'Chỉ dùng dữ liệu phiên và kết quả đã nhập. Không chạy evaluator bên ngoài.',
+        tasksTitle: 'Kết quả evaluator task',
+        tasksHelp: 'Điểm pass/test/rubric chỉ hiện khi nhập kết quả evaluator thật.',
         savedProject: 'Audit project: repo được dựng harness tốt đến đâu (rules, skills, hooks…), không phải phiên này',
         savedSession: 'Run phiên đã lưu',
         openCharts: 'Biểu đồ',
@@ -365,6 +410,16 @@ window.__ModuleLoader__.load({
         runScope: 'Phạm vi',
         runModel: 'Model',
         activeModel: 'Model DSH đã nhận diện',
+        usageTab: 'Sử dụng',
+        outcomeTab: 'Kết quả benchmark',
+        historyTab: 'Run đã lưu',
+        currentRun: 'Run hiện tại',
+        currentStep: 'Bước hiện tại',
+        latency: 'Độ trễ tool',
+        failures: 'Lỗi',
+        provenanceMeter: 'dsh-cost-meter',
+        provenanceOverride: 'Giá cấu hình',
+        provenanceUnavailable: 'Chưa có giá',
         runChecks: 'Điểm chặn trước khi chạy',
         runNoBlockers: 'Không có kiểm tra nào chặn.',
         runReason: 'Lý do',
@@ -384,9 +439,6 @@ window.__ModuleLoader__.load({
 .hb-glyph{width:14px;height:14px;flex:none}
 .hb-badge{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-secondary)}
 .hb-panel{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow:auto}
-.hb-popup{position:fixed;top:96px;right:12px;z-index:1000;width:min(500px,calc(100vw - 24px));max-height:calc(100vh - 140px);box-sizing:border-box;box-shadow:0 12px 32px rgba(0,0,0,.28);animation:hb-pop .14s ease-out}
-@keyframes hb-pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.hb-popup{animation:none}}
 .hb-segbar{display:inline-flex;align-self:flex-start;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:2px;gap:2px}
 .hb-segbar-tabs{display:grid;grid-template-columns:repeat(3,1fr);align-self:stretch}
 .hb-seg-btn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;padding:4px 10px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
@@ -408,6 +460,20 @@ window.__ModuleLoader__.load({
 .hb-section{font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary);display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .hb-section b{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
 .hb-kpi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hb-core-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hb-core-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.hb-core-card{display:flex;flex-direction:column;gap:3px;min-width:0;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;padding:8px;background:var(--dsw-alias-bg-base)}
+.hb-core-card strong{font-size:15px;line-height:1.2;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.hb-core-cost-card{grid-column:1/-1}
+.hb-core-cost{font-size:22px;font-weight:700}
+.hb-core-note{font-size:10px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.hb-core-tab{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);border-radius:8px;padding:7px 9px;font:inherit;font-size:12px;cursor:pointer}
+.hb-core-tab[aria-selected="true"]{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1)}
+.hb-core-cost{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary)}
+.hb-core-note{font-size:11px;color:var(--dsw-alias-label-secondary)}
+.hb-core-result{display:flex;flex-direction:column;gap:5px;padding:8px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+.hb-core-metric{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.hb-core-metric b{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;text-align:right}
 .hb-kpi{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;background:var(--dsw-alias-bg-base);min-width:0}
 .hb-kpi.is-primary{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary) 35%,var(--dsw-alias-border-l1))}
 .hb-kpi.is-bad{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 45%,var(--dsw-alias-border-l1))}
@@ -755,7 +821,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
 
     /** Unified session overview (zero duplication): 2x2 highlighted KPIs + compact token/activity strips. */
     function SessionMetrics(props) {
-      const { live, scorecard, language, t } = props;
+      const { live, scorecard, language, t, costQuote } = props;
       const totals = (scorecard && scorecard.totals) || {};
       const figures = (scorecard && scorecard.figures) || null;
       const liveUsage = (live && live.usage) || null;
@@ -813,109 +879,22 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       if (Number.isFinite(peakPressure)) ctxSubParts.push(`${t('peakContext')} ${formatPercent(peakPressure)}`);
       if (compactions > 0) ctxSubParts.push(`${t('compaction')} ×${compactions}`);
 
-      const kpiGrid = h(
-        'div',
-        { className: 'hb-kpi-grid' },
-        // 1. Cost (primary highlight)
-        h(
-          'div',
-          { className: 'hb-kpi is-primary' },
+      const cost = Number.isFinite(costQuote?.total) ? costQuote.total : Number.isFinite(totals.costUsd) ? totals.costUsd : null;
+      const pluginCount = live?.byCategory?.plugin ?? totals.pluginCalls ?? 0;
+      const mcpCount = live?.byCategory?.mcp ?? 0;
+      const subagentCount = live?.byCategory?.subagent ?? 0;
+      const latencyMs = Number.isFinite(live?.avgToolDurationMs) ? live.avgToolDurationMs : Number.isFinite(scorecard?.dimensions?.calls?.evidence?.avgDurationMs) ? scorecard.dimensions.calls.evidence.avgDurationMs : null;
+      const coreMetrics = h('div', { className: 'hb-core-metrics' },
+        h('section', { className: 'hb-core-card hb-core-cost-card' },
           h('span', { className: 'hb-kpi-label' }, t('cost')),
-          h('span', { className: 'hb-kpi-value' }, Number.isFinite(totals.costUsd) ? `$${totals.costUsd.toFixed(4)}` : '—'),
-          h('span', { className: 'hb-kpi-sub' }, Number.isFinite(usage.total) ? `${compactNumber(usage.total)} token` : '—'),
+          h('strong', { className: 'hb-core-cost' }, cost === null ? '—' : `$${cost.toFixed(4)}`),
+          h('span', { className: 'hb-core-note' }, costQuote ? `${costQuote.provider}/${costQuote.model} · ${t('costEstimated')}` : cost === null ? t('costUnavailable') : `${t('costEstimated')} · ${compactNumber(usage.total)} token`),
         ),
-        // 2. Session health / errors
-        h(
-          'div',
-          { className: `hb-kpi ${healthClass}`, title: turnsFailed > 0 ? t('turnErrorsHint') : undefined },
-          h('span', { className: 'hb-kpi-label' }, t('sessionHealth')),
-          h('span', { className: 'hb-kpi-value' }, healthValue),
-          h('span', { className: 'hb-kpi-sub' }, healthSubParts.join(' · ') || '—'),
-        ),
-        // 3. Cache efficiency
-        h(
-          'div',
-          { className: `hb-kpi ${cacheClass}` },
-          h('span', { className: 'hb-kpi-label' }, t('cacheHit')),
-          h('span', { className: 'hb-kpi-value' }, formatPercent(cacheHitRate)),
-          h('span', { className: 'hb-kpi-sub' }, Number.isFinite(usage.cacheRead) ? `${compactNumber(usage.cacheRead)} ${t('cached')}` : '—'),
-        ),
-        // 4. Context pressure + mini bar
-        h(
-          'div',
-          { className: `hb-kpi ${ctxClass}` },
-          h('span', { className: 'hb-kpi-label' }, t('context')),
-          h('span', { className: 'hb-kpi-value' }, Number.isFinite(contextPressure) ? formatPercent(contextPressure, 0) : compactNumber(contextTokens)),
-          contextWindow
-            ? h(
-                'div',
-                { className: 'hb-meter', role: 'progressbar', 'aria-valuenow': Math.round(meterPct), 'aria-valuemin': 0, 'aria-valuemax': 100 },
-                h('span', { className: 'hb-meter-fill', style: { width: `${Math.max(meterPct > 0 ? 2 : 0, meterPct)}%` } }),
-                h('span', { className: 'hb-meter-mark', style: { left: '80%' }, title: '80%' }),
-                h('span', { className: 'hb-meter-mark', style: { left: '95%' }, title: '95%' }),
-              )
-            : null,
-          h('span', { className: 'hb-kpi-sub' }, ctxSubParts.join(' · ') || '—'),
-        ),
-      );
-
-      // Compact single-row token breakdown (hide cacheWrite when 0)
-      const tokenItems = [
-        ['input', usage.input],
-        ['cache', usage.cacheRead],
-        ...(usage.cacheWrite > 0 ? [['cacheWrite', usage.cacheWrite]] : []),
-        ['output', usage.output],
-        ['total', usage.total],
-      ];
-      const tokenStrip = h(
-        'div',
-        { className: `hb-strip${tokenItems.length === 5 ? ' is-five' : ''}` },
-        tokenItems.map(([key, value]) =>
-          h(
-            'div',
-            { className: 'hb-strip-item', key, title: `${t(key)}: ${formatNumber(value)}` },
-            h('span', { className: 'hb-strip-label' }, t(key)),
-            h('span', { className: 'hb-strip-value' }, formatNumber(value)),
-          ),
-        ),
-      );
-
-      // Single merged activity + chip row (deduplicates live chips & scorecard chips)
-      const byCategory = (live && live.byCategory) || (scorecard && scorecard.timeline && scorecard.timeline.byCategory) || {};
-      const chips = [];
-      let hasCategoryChips = false;
-      for (const key of CATEGORY_KEYS) {
-        if ((byCategory[key] || 0) > 0) {
-          hasCategoryChips = true;
-          chips.push(h('span', { className: 'hb-chip', key: `cat-${key}` }, `${t(key)}: ${formatNumber(byCategory[key])}`));
-        }
-      }
-      if (!hasCategoryChips) {
-        if (totals.skillLoads > 0) chips.push(h('span', { className: 'hb-chip', key: 'sk' }, `${t('skills')}: ${formatNumber(totals.skillLoads)}`));
-        if (totals.pluginCalls > 0) chips.push(h('span', { className: 'hb-chip', key: 'pl' }, `${t('plugins')}: ${formatNumber(totals.pluginCalls)}`));
-      }
-      const skillEntries = Object.entries((live && live.skills) || {});
-      for (const [name, count] of skillEntries) {
-        chips.push(h('span', { className: 'hb-chip', key: `s-${name}` }, `${name} ×${count}`));
-      }
-      const callEvidence = (scorecard && scorecard.dimensions && scorecard.dimensions.calls && scorecard.dimensions.calls.evidence) || {};
-      if (skillEntries.length === 0 && Array.isArray(callEvidence.topTools)) {
-        for (const entry of callEvidence.topTools.slice(0, 5)) {
-          chips.push(h('span', { className: 'hb-chip', key: `t-${entry.name}` }, `${entry.name} ×${entry.count}`));
-        }
-      }
-
-      const activity = h(
-        'div',
-        { className: 'hb-activity' },
-        h(
-          'div',
-          { className: 'hb-activity-meta' },
-          h('span', null, h('b', null, formatNumber(turns)), ` ${t('turnsUnit')} · `, h('b', null, formatNumber(steps)), ` ${t('stepsUnit')}`),
-          h('span', null, h('b', null, formatNumber(toolCalls)), ` ${t('callsUnit')}`),
-          live && live.pendingCalls > 0 ? h('span', { className: 'hb-chip-warn' }, `${live.pendingCalls} ${t('pending')}`) : null,
-        ),
-        chips.length > 0 ? h('div', { className: 'hb-row' }, chips) : null,
+        h('section', { className: 'hb-core-card' }, h('span', { className: 'hb-kpi-label' }, t('sessionHealth')), h('strong', null, healthValue), h('span', { className: 'hb-core-note' }, healthSubParts.join(' · ') || '—')),
+        h('section', { className: 'hb-core-card' }, h('span', { className: 'hb-kpi-label' }, t('tokens')), h('strong', null, compactNumber(usage.total)), h('span', { className: 'hb-core-note' }, `${t('input')} ${compactNumber(usage.input)} · ${t('output')} ${compactNumber(usage.output)} · ${t('cached')} ${compactNumber(usage.cacheRead)}`)),
+        h('section', { className: 'hb-core-card' }, h('span', { className: 'hb-kpi-label' }, t('pluginCalls')), h('strong', null, formatNumber(pluginCount + mcpCount + subagentCount)), h('span', { className: 'hb-core-note' }, `${t('plugins')} ${formatNumber(pluginCount)} · MCP ${formatNumber(mcpCount)} · ${t('subagents')} ${formatNumber(subagentCount)}`)),
+        h('section', { className: 'hb-core-card' }, h('span', { className: 'hb-kpi-label' }, t('latency')), h('strong', null, latencyMs === null ? '—' : `${Math.round(latencyMs)} ms`), h('span', { className: 'hb-core-note' }, `${formatNumber(toolCalls)} ${t('callsUnit')}`)),
+        h('section', { className: 'hb-core-card' }, h('span', { className: 'hb-kpi-label' }, t('context')), h('strong', null, Number.isFinite(contextPressure) ? formatPercent(contextPressure, 0) : compactNumber(contextTokens)), h('span', { className: 'hb-core-note' }, ctxSubParts.join(' · ') || '—')),
       );
 
       // Only show non-capability flags in the session view; capability flags live inside CapabilityAccordion.
@@ -924,9 +903,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       return h(
         'div',
         { className: 'hb-stack-group' },
-        kpiGrid,
-        tokenStrip,
-        activity,
+        coreMetrics,
         sessionFlags.length > 0
           ? h(
               'ul',
@@ -1193,22 +1170,15 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       });
       const t = useCallback((key) => STRINGS[language][key] ?? props.t(key), [language, props.t]);
       const inTab = props.mode === 'tab';
-      const sidebar = false;
-      const [open, setOpen] = useState(false);
       const [loading, setLoading] = useState(false);
       const [error, setError] = useState(null);
       const [savedCard, setSavedCard] = useState(null);
       const [liveCard, setLiveCard] = useState(null);
+      const [costQuote, setCostQuote] = useState(null);
       const [benchmarkCards, setBenchmarkCards] = useState([]);
-      const [benchmarkCatalog, setBenchmarkCatalog] = useState([]);
-      const [runStatus, setRunStatus] = useState(null);
-      const [preflight, setPreflight] = useState(null);
-      const [runBusy, setRunBusy] = useState(false);
-      const [runError, setRunError] = useState(null);
-      // Three focused views: current session, official benchmarks (+ capability), or latest saved run.
-      const [activeTab, setActiveTab] = useState('session');
+      const [activeTab, setActiveTab] = useState('usage');
       const base = (typeof window !== 'undefined' && window.__HARNESS_BENCH_API__) || '/harness-bench/api';
-      const apiToken = (typeof window !== 'undefined' && window.__HARNESS_BENCH_TOKEN__) || '';
+      // Only core Usage/Results/History views; official runner state and controls are intentionally absent.
 
       const live = typeof props.useProjection === 'function' ? props.useProjection('harnessBench') : undefined;
       const sessionId = props.sessionId == null ? null : String(props.sessionId);
@@ -1232,85 +1202,14 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
 
       const loadBenchmark = useCallback(async () => {
         try {
-          const [resultsResponse, criteriaResponse] = await Promise.all([
-            fetch(`${base}/benchmark-latest`, { headers: { accept: 'application/json' } }),
-            fetch(`${base}/benchmark-criteria`, { headers: { accept: 'application/json' } }),
-          ]);
-          if (resultsResponse.ok) {
-            const payload = await resultsResponse.json();
-            setBenchmarkCards(payload && payload.empty === false && Array.isArray(payload.scorecards) ? payload.scorecards : []);
-          }
-          if (criteriaResponse.ok) {
-            const payload = await criteriaResponse.json();
-            setBenchmarkCatalog(Array.isArray(payload?.criteria) ? payload.criteria : []);
-          }
+          const response = await fetch(`${base}/benchmark-latest`, { headers: { accept: 'application/json' } });
+          if (!response.ok) return;
+          const payload = await response.json();
+          setBenchmarkCards(payload && payload.empty === false && Array.isArray(payload.scorecards) ? payload.scorecards : []);
         } catch {
-          /* Native benchmark results are optional until an evaluator produces one. */
+          /* Imported evaluator output is optional in core mode. */
         }
       }, [base]);
-
-      const loadRunStatus = useCallback(async () => {
-        try {
-          const response = await fetch(`${base}/benchmark-run`, { headers: { accept: 'application/json' } });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          setRunStatus(await response.json());
-        } catch {
-          setRunError(t('runUnavailable'));
-        }
-      }, [base, t]);
-
-      const loadPreflight = useCallback(async (refresh = false) => {
-        try {
-          const response = await fetch(`${base}/benchmark-preflight${refresh ? '?refresh=1' : ''}`, { headers: { accept: 'application/json' } });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          setPreflight(await response.json());
-        } catch {
-          setPreflight(null);
-        }
-      }, [base]);
-
-      const startRun = useCallback(
-        async (scope) => {
-          if (!apiToken) {
-            setRunError(t('runUnavailable'));
-            return;
-          }
-          setRunBusy(true);
-          setRunError(null);
-          try {
-            const response = await fetch(`${base}/benchmark-run`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json', accept: 'application/json', 'x-harness-bench-token': apiToken },
-              body: JSON.stringify({ scope }),
-            });
-            const payload = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
-            setRunStatus((current) => ({ ...(current || {}), running: true, run: payload.run }));
-          } catch (cause) {
-            setRunError(`${t('runFailed')} ${String(cause?.message ?? cause)}`);
-          } finally {
-            setRunBusy(false);
-          }
-        },
-        [apiToken, base, t],
-      );
-
-      const cancelRun = useCallback(async () => {
-        if (!apiToken) return;
-        setRunBusy(true);
-        try {
-          await fetch(`${base}/benchmark-run/cancel`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', accept: 'application/json', 'x-harness-bench-token': apiToken },
-            body: '{}',
-          });
-          await loadRunStatus();
-        } catch (cause) {
-          setRunError(String(cause?.message ?? cause));
-        } finally {
-          setRunBusy(false);
-        }
-      }, [apiToken, base, loadRunStatus]);
 
       const loadLive = useCallback(async () => {
         if (!sessionId) return;
@@ -1320,18 +1219,11 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           const payload = await response.json();
           const row = (payload.sessions || []).find((entry) => entry.sessionId === sessionId);
           setLiveCard(row && row.scorecard ? Object.assign({}, row.scorecard, { partial: row.partial }) : null);
+          setCostQuote(row?.scorecard?.totals?.costQuote ?? null);
         } catch {
-          /* live route unavailable: keep the saved view */
+          /* live route unavailable: keep saved run, never invent cost */
         }
       }, [base, sessionId]);
-
-      const load = useCallback(() => {
-        loadSaved();
-        loadLive();
-        loadBenchmark();
-        loadRunStatus();
-        loadPreflight();
-      }, [loadSaved, loadLive, loadBenchmark, loadRunStatus, loadPreflight]);
 
       useEffect(() => {
         loadSaved();
@@ -1340,56 +1232,16 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       }, [loadSaved, loadLive, loadBenchmark]);
 
       useEffect(() => {
-        if (!open && !inTab) return;
-        loadRunStatus();
-        loadPreflight();
-      }, [open, inTab, loadRunStatus, loadPreflight]);
-
-      useEffect(() => {
-        if (!runStatus?.running || (!open && !inTab)) return undefined;
-        const timer = setInterval(loadRunStatus, 2000);
-        return () => clearInterval(timer);
-      }, [runStatus?.running, open, inTab, loadRunStatus]);
-
-      useEffect(() => {
-        const state = runStatus?.run?.state;
-        if (state === 'completed' || state === 'failed') {
-          loadBenchmark();
-          loadPreflight();
-        }
-      }, [runStatus?.run?.state, runStatus?.run?.runId, loadBenchmark, loadPreflight]);
-
-      useEffect(() => {
-        if (liveTurns < 1) return undefined;
-        const timer = setTimeout(loadLive, 400);
+        if (!live || liveTurns < 0) return undefined;
+        const timer = setTimeout(loadLive, 150);
         return () => clearTimeout(timer);
-      }, [liveTurns, loadLive]);
+      }, [live?.lastAt, liveTurns, loadLive]);
 
-      useEffect(() => {
-        if (!open) return undefined;
-        const onKeyDown = (event) => {
-          if (event.key === 'Escape') setOpen(false);
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-      }, [open]);
-
-      const toggle = useCallback(() => {
-        if (sidebar) props.openCharts.toggle();
-        else setOpen((value) => !value);
-      }, [sidebar, props.openCharts]);
+      const toggle = useCallback(() => props.openCharts?.toggle?.(), [props.openCharts]);
 
       const hasSession = Boolean(live || liveCard);
-      const effectiveTab =
-        activeTab === 'saved' && !savedCard
-          ? hasSession
-            ? 'session'
-            : 'benchmark'
-          : activeTab === 'session' && !hasSession && savedCard
-            ? 'saved'
-            : activeTab;
-
-      const primaryCard = effectiveTab === 'saved' ? savedCard : liveCard || savedCard;
+      const effectiveTab = activeTab;
+      const primaryCard = effectiveTab === 'history' ? savedCard : liveCard || savedCard;
       const scoreKind = primaryCard && primaryCard.composite ? primaryCard.composite.kind : null;
       const headline = !primaryCard
         ? ''
@@ -1398,9 +1250,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           : scoreKind === 'observed'
             ? ''
             : `${primaryCard.composite.score} (${primaryCard.composite.grade})`;
-
-      const run = runStatus?.run || null;
-      const runActive = Boolean(runStatus?.running || (run && ['preflight', 'provisioning', 'running', 'collecting', 'cancelling'].includes(run.state)));
 
       const renderHero = (card) => {
         if (!card || !card.composite) return null;
@@ -1428,33 +1277,20 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       const body = [];
 
       // Unified 3-tab bar
-      const tabBtn = (id, label, enabled, badge) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            key: id,
-            className: `hb-seg-btn${effectiveTab === id ? ' is-on' : ''}`,
-            disabled: !enabled,
-            'aria-pressed': effectiveTab === id,
-            onClick: () => setActiveTab(id),
-          },
-          label,
-          badge ? h('span', { className: 'hb-tab-pill' }, badge) : null,
-        );
-      const benchBadge = runActive ? '●' : benchmarkCards.length > 0 ? String(benchmarkCards.length) : null;
-      body.push(
-        h(
-          'div',
-          { className: 'hb-segbar hb-segbar-tabs', role: 'group', key: 'tabs' },
-          tabBtn('session', t('sourceSession'), hasSession || !savedCard, null),
-          tabBtn('benchmark', t('sourceBenchmark'), true, benchBadge),
-          tabBtn('saved', t('sourceSaved'), Boolean(savedCard), null),
-        ),
-      );
+      body.push(h('div', { className: 'hb-core-tabs', role: 'tablist', 'aria-label': t('title'), key: 'core-tabs' },
+        ...[
+          ['usage', t('usageTab')],
+          ['results', t('outcomeTab')],
+          ['history', t('historyTab')],
+        ].map(([id, label]) => h('button', {
+          type: 'button', key: id, role: 'tab', className: 'hb-core-tab',
+          'aria-selected': effectiveTab === id,
+          onClick: () => setActiveTab(id),
+        }, label)),
+      ));
 
-      // ---- TAB 1: THIS SESSION ----
-      if (effectiveTab === 'session') {
+      // ---- TAB 1: CORE USAGE ----
+      if (effectiveTab === 'usage') {
         if (loading && !live && !liveCard) {
           body.push(h('p', { className: 'hb-loading', key: 'loading' }, t('loading')));
         } else if (error && !live && !liveCard) {
@@ -1465,12 +1301,11 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         } else {
           const hero = renderHero(liveCard);
           if (hero) body.push(hero);
-          body.push(h(SessionMetrics, { key: 'session-metrics', live, scorecard: liveCard, language, t }));
+          body.push(h(SessionMetrics, { key: 'session-metrics', live, scorecard: liveCard, language, t, costQuote }));
           if (!liveCard && live) {
             body.push(h('p', { className: 'hb-note', key: 'waiting' }, t('liveWaiting')));
           }
-          const sessionTimeline = live && Array.isArray(live.series) && live.series.length > 0 ? live : liveCard && liveCard.timeline;
-          if (sessionTimeline) body.push(h(Charts, { key: 'charts', timeline: sessionTimeline, t }));
+          // Detailed charts are secondary; keep only the compact live core metrics in this tab.
           const liveTag = liveCard && liveCard.composite && liveCard.composite.kind === 'observed'
             ? `ⓘ ${t('liveBadge')}${liveCard.partial ? ` · ${t('partial')}` : ''}`
             : liveCard && liveCard.partial
@@ -1489,314 +1324,46 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         }
       }
 
-      // ---- TAB 2: BENCHMARK (+ HARNESS CAPABILITY) ----
-      if (effectiveTab === 'benchmark') {
-        const runStateLabel = (value) => {
-          if (!value) return '—';
-          if (value === 'completed') return t('runDone');
-          if (value === 'scored') return t('runScored');
-          if (value === 'blocked') return t('runBlocked');
-          if (value === 'failed' || value === 'interrupted') return t('runFailed');
-          if (value === 'cancelled') return t('runCancel');
-          if (value === 'running' || value === 'provisioning' || value === 'collecting' || value === 'preflight' || value === 'cancelling') return t('runRunning');
-          if (value === 'skipped') return t('runSkipped');
-          return t('runPending');
-        };
-        const runStateClass = (value) => {
-          if (['scored', 'completed'].includes(value)) return 'hb-badge-ok';
-          if (['blocked', 'failed', 'interrupted'].includes(value)) return 'hb-badge-bad';
-          return 'hb-badge-warn';
-        };
-        const blockerList = [];
-        if (preflight) {
-          for (const check of preflight.shared || []) if (check.status === 'blocked') blockerList.push(`${check.label}: ${check.detail}`);
-          for (const [id, value] of Object.entries(preflight.benchmarks || {})) {
-            const name = (runStatus?.adapters || []).find((item) => item.id === id)?.name || id;
-            for (const check of value.checks || []) if (check.status === 'blocked') blockerList.push(`${name} · ${check.label}: ${check.detail}`);
-          }
-        }
-        const uniqueBlockers = [...new Set(blockerList)];
-
-        const capabilityCard = (liveCard && liveCard.capability && liveCard) || (savedCard && savedCard.capability && savedCard) || null;
-        if (capabilityCard) {
-          body.push(h(CapabilityAccordion, { key: 'capability', scorecard: capabilityCard, language, t }));
-        }
-
-        body.push(
-          h(
-            'section',
-            { className: 'hb-run', key: 'run-all' },
-            h(
-              'div',
-              { className: 'hb-run-head' },
-              h('span', { className: 'hb-run-title' }, t('runTitle')),
-              h(
-                'div',
-                { className: 'hb-run-actions' },
-                runActive
-                  ? h('button', { type: 'button', className: 'hb-btn hb-btn-ghost', onClick: cancelRun, disabled: runBusy }, t('runCancel'))
-                  : h(
-                      'button',
-                      { type: 'button', className: 'hb-btn', onClick: () => startRun('full'), disabled: runBusy || !apiToken, title: apiToken ? t('runAll') : t('runUnavailable') },
-                      run ? t('runAgain') : t('runAll'),
-                    ),
-                runActive
-                  ? null
-                  : h('button', { type: 'button', className: 'hb-btn hb-btn-ghost', onClick: () => startRun('smoke'), disabled: runBusy || !apiToken }, t('runSmoke')),
-                h('button', { type: 'button', className: 'hb-btn hb-btn-ghost', onClick: () => loadPreflight(true), disabled: runBusy }, t('runRefresh')),
-              ),
-            ),
-            run
-              ? h(
-                  'div',
-                  { className: 'hb-meta' },
-                  h('span', null, `${t('runRunning')}: `, h('b', null, runStateLabel(run.state))),
-                  h('span', null, `${t('runScope')}: `, h('b', null, run.scope)),
-                  h('span', null, `${t('runModel')}: `, h('b', null, run.model || '—')),
-                )
-              : null,
-            preflight
-              ? h(
-                  'div',
-                  { className: 'hb-meta' },
-                  h('span', null, `${t('runChecks')}: `, h('b', { className: uniqueBlockers.length ? 'hb-badge-bad' : 'hb-badge-ok' }, uniqueBlockers.length ? String(uniqueBlockers.length) : '0')),
-                  h('span', null, 'Disk: ', h('b', null, preflight.freeGb == null ? '—' : `${preflight.freeGb} GB`)),
-                  h('span', null, 'Checked: ', h('b', null, preflight.checkedAt ? new Date(preflight.checkedAt).toLocaleTimeString() : '—')),
-                  preflight.activeModel?.provider && preflight.activeModel?.model
-                    ? h('span', null, `${t('activeModel')}: `, h('b', null, `${preflight.activeModel.provider} / ${preflight.activeModel.model}`))
-                    : null,
-                )
-              : null,
-            run
-              ? h(
-                  'div',
-                  { className: 'hb-run-list' },
-                  ...(run.benchmarks || []).map((item) =>
-                    h(
-                      'div',
-                      { className: 'hb-run-row', key: item.id },
-                      h('span', { className: 'hb-run-name', title: item.id }, item.name),
-                      h('span', { className: `hb-run-status ${runStateClass(item.status)}` }, runStateLabel(item.status)),
-                      item.reason ? h('span', { className: 'hb-run-reason', title: item.reason }, item.reason) : null,
-                    ),
-                  ),
-                )
-              : h(
-                  'div',
-                  { className: 'hb-run-list' },
-                  ...(runStatus?.adapters || []).map((item) =>
-                    h(
-                      'div',
-                      { className: 'hb-run-row', key: item.id },
-                      h('span', { className: 'hb-run-name', title: item.reason }, item.name),
-                      h('span', { className: `hb-run-status ${item.support === 'ready' ? 'hb-badge-ok' : 'hb-badge-warn'}` }, item.support === 'ready' ? t('runReady') : t('runPreview')),
-                    ),
-                  ),
-                ),
-            uniqueBlockers.length > 0
-              ? h('ul', { className: 'hb-run-checks' }, uniqueBlockers.slice(0, 6).map((line, index) => h('li', { key: `${index}-${line}` }, line)))
-              : preflight
-                ? h('p', { className: 'hb-run-note' }, t('runNoBlockers'))
-                : null,
-            runError ? h('p', { className: 'hb-err' }, runError) : null,
-            h('p', { className: 'hb-run-note' }, t('runHint')),
-            h('p', { className: 'hb-run-note' }, t('runPartialNote')),
-            apiToken ? null : h('p', { className: 'hb-err' }, t('runUnavailable')),
-          ),
-        );
-
-        if (benchmarkCatalog.length > 0) {
-          const rows = benchmarkCatalog.flatMap((column) =>
-            column.measures.flatMap((definition) => {
-              const relatedCards = benchmarkCards.filter((candidate) => candidate.benchmarkId === definition.benchmarkId);
-              const card = relatedCards.find((candidate) => candidate.metrics?.some((metric) => metric.id === definition.id)) || relatedCards[0];
-              const metric = card?.metrics?.find((candidate) => candidate.id === definition.id);
-              if (!metric) return [];
-              return [h(
-                'tr',
-                { key: `${definition.benchmarkId}-${definition.id}` },
-                h('td', { title: metric?.evidence || '' }, `${column.label} · ${definition.label}`),
-                h(
-                  'td',
-                  { className: 'hb-num' },
-                  !card
-                    ? t('benchmarkNotRun')
-                    : !metric
-                      ? t('benchmarkNotReported')
-                      : metric.status === 'scored'
-                        ? String(metric.value)
-                        : metric.status === 'failed'
-                          ? t('benchmarkFailed')
-                          : t('benchmarkUnscored'),
-                ),
-                h('td', null, metric?.unit || definition.unit || '—'),
-              )];
-            }),
-          );
-          body.push(h('div', { className: 'hb-section', key: 'benchmark-title' }, t('benchmarkCriteria')));
-          body.push(
-            ...benchmarkCards.map((card) => {
-              const coverage = card.coverage || {};
-              const scope = card.scope || {};
-              const scopeText = scope.fullBenchmark ? 'full benchmark' : `scoped: ${scope.name || 'subset'}`;
-              return h(
-                'p',
-                { className: 'hb-note', key: `coverage-${card.runId}` },
-                `${card.benchmark}${card.track ? ` / ${card.track}` : ''} · ${t('benchmarkCoverage')}: ${coverage.scoredTasks ?? 0}/${coverage.expectedTasks ?? 0} scored · ${coverage.unscoredTasks ?? 0} unscored · ${scopeText}${coverage.complete ? '' : ` · ${t('benchmarkIncomplete')}`}`,
-              );
-            }),
-          );
-          body.push(
-            ...benchmarkCards.map((card) => {
-              const usage = card.usage;
-              const prefix = `${card.benchmark}${card.track ? ` / ${card.track}` : ''} · ${t('benchmarkUsage')}: `;
-              const key = `usage-${card.benchmarkId}-${card.track || ''}-${card.runId}`;
-              if (!usage) {
-                return null;
-              }
-              const cost = Number.isFinite(usage.costUsd)
-                ? `$${usage.costUsd.toFixed(6)} (${usage.costBasis === 'provider-reported' ? t('benchmarkCostProvider') : t('benchmarkCostEstimate')})`
-                : t('benchmarkCostUnavailable');
-              const detail = [
-                `${formatNumber(usage.totalTokens)} ${t('benchmarkTokens')}`,
-                `${t('input')} ${formatNumber(usage.inputTokens)}`,
-                `${t('benchmarkCacheRead')} ${formatNumber(usage.cacheReadTokens)}`,
-                `${t('benchmarkCacheWrite')} ${formatNumber(usage.cacheWriteTokens)}`,
-                `${t('output')} ${formatNumber(usage.outputTokens)}`,
-                `${t('benchmarkUsageCoverage')} ${usage.trialsWithUsage}/${usage.trials}`,
-                `${t('benchmarkCost')}: ${cost}`,
-              ].join(' · ');
-              return h('p', { className: 'hb-note', key }, `${prefix}${detail}`);
-            }),
-          );
-          if (rows.length === 0) {
-            body.push(h('p', { className: 'hb-note', key: 'benchmark-empty' }, t('benchmarkEmpty')));
-          } else body.push(
-            h(
-              'div',
-              { className: 'hb-table-wrap', key: 'benchmark-table-wrap' },
-              h(
-                'table',
-                { className: 'hb-table' },
-                h(
-                  'thead',
-                  null,
-                  h(
-                    'tr',
-                    null,
-                    h('th', null, t('benchmarkCriterion')),
-                    h('th', { className: 'hb-num' }, t('benchmarkValue')),
-                    h('th', null, t('benchmarkUnit')),
-                  ),
-                ),
-                h('tbody', null, ...rows),
-              ),
-            ),
-          );
-        }
-      }
-
-      // ---- TAB 3: LATEST SAVED RUN ----
-      if (effectiveTab === 'saved') {
-        if (loading && !savedCard) {
-          body.push(h('p', { className: 'hb-loading', key: 'loading' }, t('loading')));
-        } else if (!savedCard) {
-          body.push(h('p', { className: 'hb-note', key: 'empty' }, t('empty')));
+      // ---- TAB 2: IMPORTED BENCHMARK RESULTS ----
+      if (effectiveTab === 'results') {
+        body.push(h('div', { className: 'hb-section', key: 'results-title' }, t('benchmarkCriteria')));
+        if (benchmarkCards.length === 0) {
+          body.push(h('p', { className: 'hb-note', key: 'results-empty' }, t('benchmarkEmpty')));
         } else {
-          const savedNote =
-            (savedCard.mode === 'project' ? t('savedProject') : t('savedSession')) + (savedCard.createdAt ? ` · ${new Date(savedCard.createdAt).toLocaleString()}` : '');
-          body.push(h('div', { className: 'hb-sub', key: 'saved-note' }, savedNote));
-
-          const hero = renderHero(savedCard);
-          if (hero) body.push(hero);
-
-          const isProject = savedCard.mode === 'project';
-          if (isProject) {
-            const totals = savedCard.totals || {};
-            const dims = h(
-              'div',
-              { className: 'hb-dims', key: 'dims' },
-              Object.entries(savedCard.dimensions || {}).map(([id, dimension]) => {
-                const score = Number.isFinite(dimension.score) ? dimension.score : 0;
-                return h(
-                  'div',
-                  { className: 'hb-dim', key: id },
-                  h('span', { className: 'hb-dim-label', title: dimension.label }, t(DIMENSION_LABEL_KEY[id] || id)),
-                  h(
-                    'span',
-                    { className: 'hb-track', role: 'img', 'aria-label': `${t(DIMENSION_LABEL_KEY[id] || id)} ${score}` },
-                    h('span', { className: 'hb-fill', style: { width: Number.isFinite(dimension.score) ? `${Math.max(2, score)}%` : '0%', background: scoreColor(score) } }),
-                  ),
-                  h('span', { className: 'hb-dim-score' }, Number.isFinite(dimension.score) ? dimension.score : '—'),
-                );
-              }),
-            );
-            body.push(dims);
-            const inventory = [
-              ['rules', totals.rules],
-              ['skills', totals.skills],
-              ['agents', totals.agents],
-              ['hooks', totals.hooks],
-              ['workflows', totals.workflows],
-              ['contextDocs', totals.contextDocs],
-            ].map(([key, value]) =>
-              h(
-                'div',
-                { className: 'hb-cell', key },
-                h('span', { className: 'hb-cell-label' }, t(key)),
-                h('span', { className: 'hb-cell-value' }, formatNumber(value)),
-              ),
-            );
-            body.push(h('div', { className: 'hb-grid', key: 'inventory' }, inventory));
-            const groups = (savedCard.dimensions && savedCard.dimensions.effectiveness && savedCard.dimensions.effectiveness.evidence && savedCard.dimensions.effectiveness.evidence.groups) || {};
-            body.push(
-              h(
-                'div',
-                { className: 'hb-row', key: 'groups' },
-                ['consistency', 'errorPrevention', 'repeatability', 'automation', 'evolution'].map((key) =>
-                  h('span', { className: 'hb-chip', key }, `${t(key)}: ${groups[key] ?? '—'}`),
-                ),
-              ),
-            );
-            if (Array.isArray(savedCard.flags) && savedCard.flags.length > 0) {
-              body.push(
-                h(
-                  'ul',
-                  { className: 'hb-flags', key: 'flags' },
-                  savedCard.flags.slice(0, 6).map((flag, index) => h('li', { className: 'hb-flag', key: `${flag.dimension}-${index}` }, localizeFlag(flag, language, t))),
-                ),
-              );
-            }
-          } else {
-            body.push(h(SessionMetrics, { key: 'saved-metrics', live: null, scorecard: savedCard, language, t }));
-            if (savedCard.capability) {
-              body.push(h(CapabilityAccordion, { key: 'saved-cap', scorecard: savedCard, language, t }));
-            }
-            if (savedCard.timeline) {
-              body.push(h(Charts, { key: 'saved-charts', timeline: savedCard.timeline, t }));
-            }
+          for (const card of benchmarkCards) {
+            const coverage = card.coverage || {};
+            body.push(h('div', { className: 'hb-core-result', key: card.runId },
+              h('div', { className: 'hb-section' }, `${card.benchmark}${card.track ? ` · ${card.track}` : ''}`),
+              h('div', { className: 'hb-core-note' }, `${t('benchmarkCoverage')}: ${coverage.scoredTasks ?? 0}/${coverage.expectedTasks ?? 0} · ${coverage.unscoredTasks ?? 0} ${t('benchmarkUnscored')}`),
+              ...(card.metrics || []).map((metric) => h('div', { className: 'hb-core-metric', key: `${metric.id}-${metric.label}` },
+                h('span', null, metric.label),
+                h('b', null, metric.status === 'scored' ? `${metric.value} ${metric.unit || ''}` : t('benchmarkUnscored')),
+              )),
+            ));
           }
-
-          if (savedCard.reportPath) {
-            body.push(h('div', { className: 'hb-link', key: 'report', title: savedCard.reportPath }, `${t('report')}: ${savedCard.reportPath}`));
-          }
-          body.push(
-            h(CopyIdFooter, {
-              key: 'saved-foot',
-              id: savedCard.runId,
-              label: t('run'),
-              tag: savedCard.composite && savedCard.composite.kind === 'observed' ? `ⓘ ${t('notGraded')}` : null,
-              tagHint: t('notGradedHint'),
-              t,
-            }),
-          );
         }
       }
+
+      // ---- TAB 3: SAVED SESSION / PROJECT HISTORY ----
+      if (effectiveTab === 'history') {
+        if (loading && !savedCard) {
+          body.push(h('p', { className: 'hb-loading', key: 'history-loading' }, t('loading')));
+        } else if (!savedCard) {
+          body.push(h('p', { className: 'hb-note', key: 'history-empty' }, t('empty')));
+        } else {
+          body.push(h('div', { className: 'hb-sub', key: 'history-note' }, `${savedCard.mode === 'project' ? t('savedProject') : t('savedSession')} · ${savedCard.createdAt ? new Date(savedCard.createdAt).toLocaleString() : ''}`));
+          body.push(h(SessionMetrics, { key: 'history-metrics', live: null, scorecard: savedCard, language, t, costQuote: null }));
+          if (savedCard.mode === 'project') body.push(h('div', { className: 'hb-core-note', key: 'history-project' }, `${t('evidence')}: ${savedCard.dimensions?.evidence?.score ?? '—'} · ${t('effectiveness')}: ${savedCard.dimensions?.effectiveness?.score ?? '—'}`));
+          body.push(h(CopyIdFooter, { key: 'history-foot', id: savedCard.runId, label: t('run'), tag: savedCard.composite?.kind === 'observed' ? `ⓘ ${t('notGraded')}` : null, tagHint: t('notGradedHint'), t }));
+        }
+      }
+
+      // Core Results and History panels are rendered above.
 
       // Single compact header (no duplicate status dot or duplicate harness/model lines)
       const headerHarness = primaryCard && primaryCard.harness ? primaryCard.harness.name : null;
       const headerVersion = primaryCard && primaryCard.harness ? primaryCard.harness.version : null;
-      const headerModel = effectiveTab === 'saved' ? primaryCard?.harness?.model : live?.model || primaryCard?.harness?.model;
+      const headerModel = effectiveTab === 'history' ? primaryCard?.harness?.model : live?.model || primaryCard?.harness?.model;
       const headerParts = [headerHarness, headerModel].filter(Boolean);
       const headerSub = headerParts.length > 0 ? headerParts.join(' · ') : t('open');
       const headerSubTitle = [headerHarness, headerVersion, headerModel].filter(Boolean).join(' · ');
@@ -1843,7 +1410,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
             ),
           ),
           h('button', { type: 'button', className: 'hb-icon', onClick: load, 'aria-label': t('refresh') }, t('refresh')),
-          inTab ? null : h('button', { type: 'button', className: 'hb-icon', onClick: toggle, 'aria-label': t('close') }, '✕'),
         ),
       );
 
@@ -1861,7 +1427,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
             type: 'button',
             className: 'hb-pill',
             onClick: toggle,
-            'aria-expanded': sidebar ? undefined : open,
             title: t('title'),
           },
           h(
@@ -1875,12 +1440,6 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
           live ? h('span', { className: 'hb-dot', style: { background: statusColor(live.status) }, title: t('liveTitle') }) : null,
           headline ? h('span', { className: 'hb-badge' }, headline) : null,
         ),
-        open && !sidebar
-          ? (() => {
-              const popup = h('section', { className: 'hb-root hb-panel hb-popup', role: 'dialog', 'aria-label': t('title') }, h('style', null, STYLES), header, ...body);
-              return createPortal && typeof document !== 'undefined' ? createPortal(popup, document.body) : popup;
-            })()
-          : null,
       );
     }
 

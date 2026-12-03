@@ -55,7 +55,11 @@ export function sessionFigures(run) {
     cacheHitRate: promptTokens > 0 ? round(usage.cacheRead / promptTokens, 4) : null,
     peakContextTokens: run.totals.peakContextTokens,
     contextPressure: Number.isFinite(window) && window > 0 ? round(run.totals.peakContextTokens / window, 4) : null,
-    costUsd: round(run.totals.costUsd, 6),
+    costUsd: run.totals.costUsd === null ? null : round(run.totals.costUsd, 6),
+    pricingStatus: run.totals.pricingStatus ?? 'unavailable',
+    priceSource: run.totals.priceSource ?? null,
+    priceCurrency: run.totals.priceCurrency ?? null,
+    priceModel: run.harness.model,
     durationMs: run.durationMs,
   };
 }

@@ -85,7 +85,9 @@ export function evaluate(run, ctx) {
         ? 'adapter cannot inspect usage fields'
         : capture.costReported > 0
           ? `${capture.costReported} records carry a cost`
-          : `no cost in the log; the $${round(run.totals.costUsd, 4)} shown is this plugin's estimate from its price table`,
+          : run.totals.costUsd === null
+            ? 'cost is unpriced for this exact provider/model; not treated as zero'
+            : `no billed cost in the log; $${round(run.totals.costUsd, 4)} is an estimate from the dsh-cost-meter pricing core`,
     }),
   );
   checks.push(
@@ -123,8 +125,10 @@ export function evaluate(run, ctx) {
       peakContextTokens: run.totals.peakContextTokens,
       contextWindow: Number.isFinite(contextWindow) ? contextWindow : null,
       contextPressure: pressure === null ? null : round(pressure, 4),
-      costUsd: round(run.totals.costUsd, 6),
-      prices: ctx.config.prices?.[run.harness.model] ? 'model' : 'wildcard',
+      costUsd: run.totals.costUsd === null ? null : round(run.totals.costUsd, 6),
+      pricing: run.totals.pricingStatus ?? 'unavailable',
+      priceSource: run.totals.priceSource ?? null,
+      priceCurrency: run.totals.priceCurrency ?? null,
     },
     flags: steps.length > 0 && stepsWithUsage === 0 ? ['No token usage is recorded for any step'] : [],
   };

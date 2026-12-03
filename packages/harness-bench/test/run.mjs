@@ -331,6 +331,8 @@ for (const event of liveEvents) {
 const folded = foldEvents(projection, liveEvents);
 assert.equal(folded.v.calls, 3, 'live: three tool calls');
 assert.equal(folded.v.pendingCalls, 0, 'live: every result matched by source.callId');
+assert.equal(folded.v.toolDurationSamples, 3, 'live: each paired call has a latency sample');
+assert.equal(folded.v.avgToolDurationMs, 250, 'live: average latency is derived from call/result timestamps');
 assert.equal(folded.v.usage.total, 2180, 'live: usage summed');
 assert.equal(folded.v.byCategory.skill, 1, 'live: skill call classified');
 assert.equal(folded.v.byCategory.mcp, 1, 'live: MCP call classified');

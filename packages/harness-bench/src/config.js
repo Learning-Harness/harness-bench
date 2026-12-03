@@ -87,11 +87,7 @@ export const DEFAULT_TAXONOMY = {
   toolOwners: {},
 };
 
-export const DEFAULT_PRICES = {
-  // Illustrative DeepSeek-style list prices in USD per 1M tokens.
-  // Replace with your own table; the scorecard labels every cost "estimated".
-  '*': { input: 0.28, cacheRead: 0.028, cacheWrite: 0.28, output: 0.42 },
-};
+export const DEFAULT_PRICES = {}; // Exact route:model -> "catalog-provider:catalog-model" mappings only; no wildcard/fallback rates.
 
 /**
  * Weights of the harness CAPABILITY checklist (what the log records). The task
@@ -167,7 +163,7 @@ export const DEFAULT_LIVE = {
 
 /** Task runner (harness_bench_run): how to launch the harness on a task. */
 export const DEFAULT_RUNNER = {
-  // argv of the dsh launcher. Empty = runner disabled until configured.
+  // Local task runner is also opt-in; core live/log/project features need no subprocess.
   command: [],
   profile: 'headless',
   permissionMode: 'workspace-write',
@@ -181,18 +177,13 @@ export const DEFAULT_RUNNER = {
 
 /** One-click official benchmark runs (see src/benchmarks/manifests.js). */
 export const DEFAULT_BENCHMARK = {
-  enabled: true,
+  enabled: false,
+  // Core mode keeps evaluator network, Harbor, and Docker provisioning inactive.
   // Native benchmark output and runner caches. Kept outside the bundle so a
   // plugin update never deletes a downloaded dataset.
   cacheDir: null,
   jobsDir: null,
-  selected: [
-    'terminal-bench-2.1',
-    'swe-bench-pro-v2',
-    'workbuddy-bench-v1',
-    'jobbench-main',
-    'harvey-lab',
-  ],
+  selected: [],
   model: null,
   // Harbor model endpoint allowlist for the locked SWE-bench Pro V2 protocol.
   modelHost: null,
@@ -200,7 +191,7 @@ export const DEFAULT_BENCHMARK = {
   trials: {},
   timeoutMs: 24 * 60 * 60 * 1000,
   networkTimeoutMs: 15000,
-  allowInstall: true,
+  allowInstall: false,
   includePreview: false,
   credentials: {
     modelEnv: 'DEEPSEEK_API_KEY',
@@ -242,7 +233,7 @@ export function resolveConfig(raw, packageDir) {
   const merged = {
     ...DEFAULTS,
     ...input,
-    prices: { ...DEFAULT_PRICES, ...(input.prices ?? {}) },
+    prices: { ...(input.prices ?? {}) },
     weights: { ...DEFAULT_WEIGHTS, ...(input.weights ?? {}) },
     projectWeights: { ...DEFAULT_PROJECT_WEIGHTS, ...(input.projectWeights ?? {}) },
     thresholds: { ...DEFAULT_THRESHOLDS, ...(input.thresholds ?? {}) },
@@ -286,8 +277,13 @@ function normalizeRoute(value) {
   return withSlash.replace(/\/+$/, '') || DEFAULTS.routePath;
 }
 
-/** Price entry for one model, falling back to the wildcard row. */
+/** Price entry for one exact model id; unknown models stay unpriced. */
 export function priceFor(prices, model) {
-  if (model && prices && typeof prices[model] === 'object') return prices[model];
-  return prices?.['*'] ?? { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+  if (!model || typeof prices?.[model] !== 'object') return null;
+  const price = prices[model];
+  return typeof price.provider === 'string' && typeof price.model === 'string'
+    && price.provider.length <= 128 && price.model.length <= 256
+    && /^[a-zA-Z0-9_.:/-]+$/.test(price.provider) && /^[a-zA-Z0-9_.:/()[\] -]+$/.test(price.model)
+    ? price
+    : null;
 }

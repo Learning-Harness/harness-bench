@@ -2,11 +2,10 @@
  * Turns a normalized run into a scoreable one: classifies every tool call,
  * derives skill/plugin occurrences, and estimates cost from the price table.
  */
-import { priceFor } from './config.js';
 import { classify, pluginNameFromCall, skillNameFrom } from './taxonomy.js';
 import { round } from './util.js';
 
-export function enrichRun(run, config) {
+export function enrichRun(run, config, resolvedPrice = null) {
   for (const call of run.calls) {
     const { category, owner } = classify(call.name, config.taxonomy);
     call.category = category;
@@ -36,15 +35,21 @@ export function enrichRun(run, config) {
     run.plugins.push({ name, kind: call.category, at: call.at, callId: call.id });
   }
 
-  const price = priceFor(config.prices, run.harness.model);
+  const price = resolvedPrice?.price ?? null;
   const usage = run.totals.usage;
-  const cost =
-    (usage.input * (price.input ?? 0) +
-      usage.cacheRead * (price.cacheRead ?? 0) +
-      usage.cacheWrite * (price.cacheWrite ?? 0) +
-      usage.output * (price.output ?? 0)) /
-    1_000_000;
-  run.totals.costUsd = round(cost, 6);
-  run.totals.priceSource = config.prices?.[run.harness.model] ? 'model' : 'wildcard';
+  const pricedInput = price ? price.input * usage.input : 0;
+  const pricedCacheRead = price ? price.cacheRead * usage.cacheRead : 0;
+  const pricedCacheWrite = price ? price.cacheWrite * usage.cacheWrite : 0;
+  const pricedOutput = price ? price.output * usage.output : 0;
+  const cost = Number.isFinite(resolvedPrice?.total)
+    ? round(resolvedPrice.total, 6)
+    : price
+      ? round((pricedInput + pricedCacheRead + pricedCacheWrite + pricedOutput) / 1_000_000, 6)
+      : null;
+  run.totals.costUsd = cost;
+  run.totals.costQuote = resolvedPrice?.source === 'dsh-cost-meter-core' ? resolvedPrice : null;
+  run.totals.priceSource = resolvedPrice?.source ?? (price ? 'profile-override' : null);
+  run.totals.priceCurrency = resolvedPrice?.priceCurrency ?? resolvedPrice?.currency ?? (price ? 'USD' : null);
+  run.totals.pricingStatus = cost === null ? 'unavailable' : resolvedPrice?.basis ?? 'estimated';
   return run;
 }

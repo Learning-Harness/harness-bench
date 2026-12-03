@@ -71,8 +71,11 @@ export function renderReport(scorecard, run) {
   const tokens = scorecard.dimensions.tokens?.evidence ?? {};
   lines.push('| Input | Cache read | Cache write | Output | Total | Cost (est.) |');
   lines.push('| ---: | ---: | ---: | ---: | ---: | ---: |');
+  const costLabel = Number.isFinite(scorecard.totals.costUsd)
+    ? `$${round(scorecard.totals.costUsd, 4)} (est., ${scorecard.totals.priceSource ?? 'catalog'})`
+    : 'unavailable (no exact provider/model price)';
   lines.push(
-    `| ${fmt(usage.input)} | ${fmt(usage.cacheRead)} | ${fmt(usage.cacheWrite)} | ${fmt(usage.output)} | ${fmt(usage.total)} | $${round(scorecard.totals.costUsd, 4)} |`,
+    `| ${fmt(usage.input)} | ${fmt(usage.cacheRead)} | ${fmt(usage.cacheWrite)} | ${fmt(usage.output)} | ${fmt(usage.total)} | ${costLabel} |`,
   );
   lines.push('');
   lines.push(

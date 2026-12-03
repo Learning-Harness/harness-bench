@@ -20,12 +20,15 @@ import { benchmarkCriteriaView, normalizeBenchmarkResult } from './benchmarks/ca
 import { benchmarkAdapters } from './benchmarks/adapters/index.js';
 import { BenchmarkRunner } from './benchmarks/orchestrator.js';
 import { runPreflight } from './benchmarks/preflight.js';
+import { createCostMeterPricing } from './cost-meter-pricing.js';
 import { discoverDshRoute, resolveDshCredential } from './benchmarks/dsh-route.js';
 
 export class BenchEngine {
   constructor(config, { dsh = null } = {}) {
     this.config = config;
     this.dsh = dsh;
+    this.costPricing = createCostMeterPricing({ overrides: config.prices });
+    this.costQuotes = new Map();
     this.store = new Store(config.resultsDir);
     /** LiveMonitor while the plugin runs inside a DSH Host; null in tests and CLI use. */
     this.live = null;
@@ -34,6 +37,25 @@ export class BenchEngine {
     /** Same-origin write capability for the panel's Run buttons. */
     this.runToken = randomBytes(24).toString('hex');
     this.preflightCache = { at: 0, key: '', value: null };
+  }
+
+  quoteRun(run) {
+    const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 };
+    const grouped = new Map();
+    for (const step of run.steps ?? []) {
+      if (!step.provider || !step.model) continue;
+      const key = `${step.provider}\u0000${step.model}\u0000${Number.isFinite(step.at) ? step.at : 'unknown'}`;
+      const entry = grouped.get(key) ?? { provider: step.provider, model: step.model, atMs: Number.isFinite(step.at) ? step.at : Date.now(), usage: { ...totals } };
+      for (const bucket of Object.keys(totals)) entry.usage[bucket] += Math.max(0, Math.trunc(step.usage?.[bucket] ?? 0));
+      grouped.set(key, entry);
+    }
+    const priced = [...grouped.values()].map((entry) => this.costPricing.priceFor(entry)).filter(Boolean);
+    if (priced.length !== grouped.size || priced.length === 0) return null;
+    const total = priced.reduce((sum, quote) => sum + quote.total, 0);
+    const breakdown = Object.fromEntries(Object.keys(totals).map((bucket) => [bucket, priced.reduce((sum, quote) => sum + (quote.breakdown?.[bucket] ?? 0), 0)]));
+    const providers = [...new Set(priced.map((quote) => quote.provider))];
+    const models = [...new Set(priced.map((quote) => quote.model))];
+    return { total, breakdown, currency: 'USD', source: 'dsh-cost-meter-core', basis: 'bundled-price-catalog-estimate', provider: providers.join(', '), model: models.join(', '), pricedSteps: priced.length };
   }
 
   /** Live sessions and their turn-end scorecards (empty when not running live). */
@@ -90,6 +112,7 @@ export class BenchEngine {
 
   /** Start one run in the background. Returns the initial manifest immediately. */
   async startBenchmarkRun(input = {}) {
+    if (!this.config.benchmark.enabled) throw Object.assign(new Error('official benchmark runner is disabled in core mode'), { statusCode: 409 });
     const dshRoute = await this.activeDshRoute();
     const dshCredential = await resolveDshCredential(dshRoute, this.dsh?.credentials);
     if (dshRoute?.provider) dshRoute.credentialAvailable = Boolean(dshCredential);
@@ -111,12 +134,17 @@ export class BenchEngine {
    * Docker, git and network probes; an explicit refresh bypasses the cache.
    */
   async benchmarkPreflight({ refresh = false, includePreview } = {}) {
-    const ids = this.config.benchmark.selected ?? [];
+    const ids = this.config.benchmark.enabled ? (this.config.benchmark.selected ?? []) : [];
     const route = await this.activeDshRoute();
     const key = `${ids.join(',')}|${includePreview === true}|${route.provider ?? ''}|${route.model ?? ''}|${route.credentialRef ?? ''}|${route.configured}`;
     const now = Date.now();
     if (!refresh && this.preflightCache.value && this.preflightCache.key === key && now - this.preflightCache.at < 30_000) {
       return { ...this.preflightCache.value, cached: true };
+    }
+    if (!this.config.benchmark.enabled) {
+      const value = { enabled: false, ready: false, checkedAt: new Date().toISOString(), shared: [], sharedBlockers: [], benchmarks: {} };
+      this.preflightCache = { at: now, key, value };
+      return value;
     }
     const value = await runPreflight({
       config: this.config,
@@ -200,7 +228,12 @@ export class BenchEngine {
     const runId = input.save === false && input.runId ? input.runId : this.nextRunId(run);
     const outcome = input.outcome ?? null;
     if (outcome) run.meta.outcome = outcome;
-    const scorecard = buildScorecard(run, { config: this.config, task, runId, outcome });
+    const price = this.quoteRun(run);
+    if (price) {
+      this.costQuotes.set(runId, price);
+      while (this.costQuotes.size > 200) this.costQuotes.delete(this.costQuotes.keys().next().value);
+    }
+    const scorecard = buildScorecard(run, { config: this.config, price, task, runId, outcome });
     if (outcome) scorecard.outcome = outcome;
     // Saved with the run so its charts can be redrawn and compared later.
     scorecard.timeline = buildTimeline(records, run, this.config, adapter?.id ?? adapterId);
@@ -249,6 +282,12 @@ export class BenchEngine {
 
   latest() {
     return this.store.latest();
+  }
+
+  latestCostQuote(sessionId) {
+    if (typeof sessionId !== 'string' || !sessionId) return null;
+    const latest = this.live?.get?.(sessionId);
+    return latest?.totals?.costQuote ?? null;
   }
 
   runs() {
@@ -349,7 +388,7 @@ export class BenchEngine {
       webServer.register({
         kind: 'exact',
         path: `${base}/live`,
-        resource: async () => json({ enabled: Boolean(this.live), sessions: this.liveSessions() }),
+        resource: async () => json({ enabled: Boolean(this.live), sessions: this.liveSessions().map((row) => ({ ...row, costQuote: this.latestCostQuote(row.sessionId) })) }),
       }),
     );
     disposers.push(

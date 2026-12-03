@@ -85,7 +85,7 @@ export class LiveMonitor {
     if (!entry) return;
     clearTimeout(entry.timer);
     if (this.config.live?.saveOnDispose && entry.events.some((event) => event?.type === 'turn/end')) {
-      this.score(entry, { save: true });
+      try { this.score(entry, { save: true }); } catch (error) { this.ctx.logger?.warn?.('final live score failed', error); }
     }
     this.entries.delete(id);
   }
@@ -106,7 +106,7 @@ export class LiveMonitor {
     if (entry.timer) return;
     entry.timer = setTimeout(() => {
       entry.timer = null;
-      this.contain(() => this.score(entry, { save: false }));
+      try { this.score(entry, { save: false }); } catch (error) { this.ctx.logger?.warn?.('live score failed', error); }
     }, 0);
     entry.timer?.unref?.();
   }

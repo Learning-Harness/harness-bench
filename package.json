@@ -33,6 +33,6 @@
     }
   },
   "scripts": {
-    "test": "node packages/harness-bench/test/run.mjs"
+    "test": "node packages/harness-bench/test/run.mjs && node packages/harness-bench/test/pricing.mjs"
   }
 }
