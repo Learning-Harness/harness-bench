@@ -14,6 +14,7 @@ import { cachePaths } from '../provision.js';
 import { passAtK, readHarborJob, groupTrials, harborPassAtK } from './harbor-result.js';
 import { buildHarborResult, fullScope, metric } from './harbor-common.js';
 import { aggregateHarborUsage } from './harbor-usage.js';
+import { redact } from '../redact.js';
 
 const ID = 'terminal-bench-2.1';
 
@@ -22,14 +23,14 @@ export function createTerminalBenchAdapter() {
   return {
     id: ID,
     manifest,
-    async execute({ config, runId, scope, signal, log, run = runProcess }) {
+    async execute({ config, runId, scope, signal, log, run = runProcess, routeEnv = null, secrets = [] }) {
       const paths = cachePaths(config, ID);
       const job = jobName(runId);
       const vars = {
         cache: paths.root,
         jobs: paths.jobs,
         agent: 'dsh_agent:DshAgent',
-        model: config.benchmark.model,
+        model: routeEnv?.model ?? config.benchmark.model,
         concurrency: String(config.benchmark.trialConcurrency ?? 2),
         trials: String(config.benchmark.trials?.[ID] ?? manifest.trials ?? 5),
         job,
@@ -38,16 +39,23 @@ export function createTerminalBenchAdapter() {
       const resolved = resolveTemplate(manifest.command, vars);
       const scopeArgs = scope === 'smoke' ? manifest.scope.smokeArgs : manifest.scope.fullArgs;
       const args = [...resolved.argv.slice(1), ...scopeArgs];
+      if (routeEnv) {
+        args.push('--ae', `${routeEnv.credentialEnv}=${routeEnv.credential}`);
+        args.push('--ae', `HB_DSH_PROVIDER=${routeEnv.provider}`);
+        args.push('--ae', `HB_DSH_MODEL=${routeEnv.model}`);
+        args.push('--ae', `HB_DSH_PROVIDER_CONFIG=${routeEnv.providerPatch}`);
+      }
       const pythonPath = [process.env.PYTHONPATH, resolved.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
       const env = { ...resolved.env, PYTHONPATH: pythonPath };
-      log?.(`$ harbor ${args.join(' ')}`);
+      const runSecrets = [...secrets, routeEnv?.credential].filter(Boolean);
+      log?.(`$ harbor ${redact(args.join(' '), runSecrets)}`);
       const result = await run(resolved.argv[0], args, {
         cwd: resolved.cwd,
         env,
         timeoutMs: config.benchmark.timeoutMs,
         signal,
         onLine: log,
-        secrets: config.benchmarkSecrets ?? [],
+        secrets: runSecrets,
       });
       const jobDir = path.join(paths.jobs, job);
       return {
@@ -59,10 +67,10 @@ export function createTerminalBenchAdapter() {
         timedOut: result.timedOut,
         aborted: result.aborted,
         durationMs: result.durationMs,
-        command: `${resolved.argv[0]} ${args.join(' ')}`,
+        command: `${resolved.argv[0]} ${redact(args.join(' '), runSecrets)}`,
       };
     },
-    async collect({ jobDir, runId, config }) {
+    async collect({ jobDir, runId, config, routeEnv = null }) {
       const job = readHarborJob(jobDir);
       if (job.trials.length === 0) throw new Error(`Harbor job at ${jobDir} has no trial results`);
       const groups = groupTrials(job.trials);
@@ -105,7 +113,7 @@ export function createTerminalBenchAdapter() {
           runId,
           scope,
           metrics,
-          model: config.benchmark.model,
+          model: routeEnv?.model ?? config.benchmark.model,
           requiredMetrics: ['accuracy'],
           datasetRevision: lockRevision(job.lock) ?? manifest.dataset.revision,
           harness: { name: 'DSH', version: config.benchmark.agent?.dshVersion ?? null },

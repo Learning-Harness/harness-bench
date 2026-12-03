@@ -24,10 +24,12 @@ import { benchmarkCriteriaView, normalizeBenchmarkResult } from './benchmarks/ca
 import { benchmarkAdapters } from './benchmarks/adapters/index.js';
 import { BenchmarkRunner } from './benchmarks/orchestrator.js';
 import { runPreflight } from './benchmarks/preflight.js';
+import { discoverDshRoute, resolveDshCredential } from './benchmarks/dsh-route.js';
 
 export class BenchEngine {
-  constructor(config) {
+  constructor(config, { dsh = null } = {}) {
     this.config = config;
+    this.dsh = dsh;
     this.store = new Store(config.resultsDir);
     /** LiveMonitor while the plugin runs inside a DSH Host; null in tests and CLI use. */
     this.live = null;
@@ -86,6 +88,10 @@ export class BenchEngine {
     return this.benchmarkRunner.status();
   }
 
+  async activeDshRoute() {
+    return discoverDshRoute({ live: this.live, settings: this.dsh?.settings, credentials: this.dsh?.credentials });
+  }
+
   /**
    * Values the panel needs before its client bundle starts. DSH consumes these
    * rows for both served pages and Desktop's static boot payload; tapIndex alone
@@ -106,11 +112,16 @@ export class BenchEngine {
   }
 
   /** Start one run in the background. Returns the initial manifest immediately. */
-  startBenchmarkRun(input = {}) {
+  async startBenchmarkRun(input = {}) {
+    const dshRoute = await this.activeDshRoute();
+    const dshCredential = await resolveDshCredential(dshRoute, this.dsh?.credentials);
+    if (dshRoute?.provider) dshRoute.credentialAvailable = Boolean(dshCredential);
     return this.benchmarkRunner.start({
       benchmarks: input.benchmarks,
       scope: input.scope,
       includePreview: input.includePreview === true,
+      dshRoute,
+      dshCredential,
     });
   }
 
@@ -124,7 +135,8 @@ export class BenchEngine {
    */
   async benchmarkPreflight({ refresh = false, includePreview } = {}) {
     const ids = this.config.benchmark.selected ?? [];
-    const key = `${ids.join(',')}|${includePreview === true}`;
+    const route = await this.activeDshRoute();
+    const key = `${ids.join(',')}|${includePreview === true}|${route.provider ?? ''}|${route.model ?? ''}|${route.credentialRef ?? ''}|${route.configured}`;
     const now = Date.now();
     if (!refresh && this.preflightCache.value && this.preflightCache.key === key && now - this.preflightCache.at < 30_000) {
       return { ...this.preflightCache.value, cached: true };
@@ -134,6 +146,7 @@ export class BenchEngine {
       benchmarkIds: ids,
       includePreview: includePreview === true || this.config.benchmark.includePreview,
       env: process.env,
+      dshRoute: route,
     });
     this.preflightCache = { at: now, key, value };
     return value;

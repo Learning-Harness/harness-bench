@@ -23,11 +23,11 @@ import { makeTools } from './src/tools.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const name = 'harness-bench';
-export const inject = ['tools'];
+export const inject = ['tools', 'credentials', 'settings'];
 
 export function apply(ctx, config) {
   const resolved = resolveConfig(config, here);
-  const engine = new BenchEngine(resolved);
+  const engine = new BenchEngine(resolved, { dsh: ctx });
 
   if (resolved.live.enabled) {
     engine.live = new LiveMonitor(ctx, engine, resolved).start();
