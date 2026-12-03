@@ -3,6 +3,7 @@
  * dsh packages), so the bundle stays dependency-free.
  */
 import { adapterIds } from './adapters/index.js';
+import { harnessLabel } from './metrics/harness.js';
 
 const TEXT_OUTPUT = { type: 'object', additionalProperties: true };
 
@@ -145,6 +146,20 @@ export function makeTools(engine) {
       },
     ),
     tool(
+      'harness_bench_harnesses',
+      'Rank harnesses (DSH + a plugin set) on saved sessions: do the installed plugins get used (adoption), do they work (reliability), does the session run smoothly (efficiency). Grades the harness, never the content of the work. Use to compare teams\' DSH plugin sets.',
+      {
+        minSessions: { type: 'integer', minimum: 1, description: 'Scored sessions a harness needs before it is ranked (default 3).' },
+        all: { type: 'boolean', description: 'Include saved runs of other harnesses (Claude Code, generic logs). Default: DSH only.' },
+      },
+      [],
+      async (args = {}) => {
+        const board = engine.harnessBoard({ minSessions: Number.isFinite(args.minSessions) ? args.minSessions : undefined, all: args.all === true });
+        const text = renderBoard(board);
+        return textResult({ ...board, text }, text);
+      },
+    ),
+    tool(
       'harness_bench_leaderboard',
       'Show task-matched leaderboard rows from saved runs: one row per task + harness + version with mean task score Q, R0.8 and R1 (Harness-Bench) and the harness capability checklist. Runs of different tasks are never averaged together; plain sessions have no Q.',
       {},
@@ -272,6 +287,7 @@ function renderSummary(summary) {
   lines.push(`${headline(summary)} · adapter \`${summary.adapter}\` · run \`${summary.runId}\``);
   if (summary.figures) lines.push('', figuresLine(summary.figures));
   if (summary.pluginUsage) lines.push('', pluginLine(summary.pluginUsage));
+  if (summary.harnessScore) lines.push('', harnessLine(summary.harnessScore));
   lines.push('');
   lines.push(`Harness capability (what the log records, not graded per session): ${summary.capability?.score ?? '—'} / 100`);
   lines.push('');
@@ -327,6 +343,38 @@ function figuresLine(figures) {
     `Tool calls: ${figures.toolCalls} · errors ${figures.toolErrors} (${pct(figures.toolErrorRate)}) · longest error streak ${figures.maxErrorStreak}`,
     `Tokens: ${figures.totalTokens.toLocaleString('en-US')} total · ${figures.freshTokens.toLocaleString('en-US')} fresh · cache hit ${pct(figures.cacheHitRate)} · peak context ${pct(figures.contextPressure)}`,
   ].join('  \n');
+}
+
+function harnessLine(hs) {
+  if (!hs.scored) return `Harness score: not scored (${hs.reason})`;
+  const parts = Object.entries(hs.parts).map(([id, part]) => `${id} ${part.score ?? '—'}`).join(' · ');
+  return `Harness score (this session): **${hs.score} / 100 (${hs.grade})** · ${parts}`;
+}
+
+function renderBoard(board) {
+  const lines = ['# Harness board', ''];
+  if (board.rows.length === 0) {
+    lines.push('No saved session yet. Sessions are saved when they close, or with harness_bench_scan.');
+    return lines.join('\n');
+  }
+  lines.push(
+    `${board.sessions} saved session(s). A harness is its plugin set; it is ranked once it has ${board.minSessions} scored sessions (≥ 5 tool calls each).`,
+    '',
+    '| # | Harness | Sessions | Score | Adoption | Reliability | Efficiency | Models |',
+    '| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |',
+  );
+  let rank = 0;
+  for (const row of board.rows) {
+    const place = row.ranked ? String(++rank) : '—';
+    const score = row.score === null ? '—' : `${row.score} (${row.grade})${row.ranked ? '' : ' *'}`;
+    lines.push(`| ${place} | ${cellText(harnessLabel(row))} | ${row.scored}/${row.sessions} | ${score} | ${row.parts.adoption ?? '—'} | ${row.parts.reliability ?? '—'} | ${row.parts.efficiency ?? '—'} | ${row.models.join(', ') || '—'} |`);
+  }
+  lines.push(
+    '',
+    '\\* not ranked: fewer than ' + board.minSessions + ' scored sessions. Sessions = scored / saved.' + (board.otherHarnesses ? ` ${board.otherHarnesses} run(s) of other harnesses left out (all=true to include).` : ''),
+    'Adoption: installed plugins used and plugin share of calls. Reliability: plugin and tool errors, completed turns (quota/auth/network failures left out). Efficiency: cache hit, repeated calls, error streaks. Observational: a harder job can score lower without the harness being worse.',
+  );
+  return lines.join('\n');
 }
 
 function pluginLine(usage) {

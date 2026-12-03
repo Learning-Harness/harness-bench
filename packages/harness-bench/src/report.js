@@ -69,6 +69,19 @@ export function renderReport(scorecard, run) {
       lines.push('');
     }
   }
+  const hs = scorecard.harnessScore;
+  if (hs) {
+    lines.push(`## Harness score — ${hs.scored ? `${hs.score} / 100 (${hs.grade})` : 'not scored'}`, '');
+    lines.push('How well the harness (DSH + its plugins) ran in this session. It grades the harness, not the work. One session is a weak signal; compare harnesses on several sessions (harness_bench_harnesses).', '');
+    lines.push(`Plugin set: ${hs.plugins.length ? hs.plugins.join(', ') : 'none'}`, '');
+    if (!hs.scored) {
+      lines.push(`Not scored: ${hs.reason}.`, '');
+    } else {
+      lines.push('| Part | Score | Basis |', '| --- | ---: | --- |');
+      for (const [id, part] of Object.entries(hs.parts)) lines.push(`| ${id} | ${part.score ?? '—'} | ${part.detail} |`);
+      lines.push('');
+    }
+  }
   if (scorecard.capability) {
     lines.push(`## Harness capability — ${scorecard.capability.score ?? '—'} / 100`, '', scorecard.capability.note, '');
   }

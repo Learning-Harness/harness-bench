@@ -95,6 +95,8 @@ export function normalize(context) {
           run.log.turnErrors = (run.log.turnErrors ?? 0) + 1;
           capture.turnErrors += 1;
           if (data.reason.error?.code || data.reason.error?.message) capture.turnErrorsAnnotated += 1;
+          entry.errorCode = typeof data.reason.error?.code === 'string' ? data.reason.error.code : null;
+          entry.errorMessage = typeof data.reason.error?.message === 'string' ? data.reason.error.message.slice(0, 200) : null;
         }
         turns.set(turn, entry);
         break;

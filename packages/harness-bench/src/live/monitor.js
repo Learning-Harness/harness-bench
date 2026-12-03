@@ -222,6 +222,7 @@ export function compactScorecard(scorecard) {
     composite: scorecard.composite,
     figures: scorecard.figures,
     plugins: scorecard.plugins ?? null,
+    harnessScore: scorecard.harnessScore ?? null,
     capability: scorecard.capability,
     dimensions,
     totals: scorecard.totals,

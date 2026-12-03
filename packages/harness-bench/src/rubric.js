@@ -16,6 +16,7 @@ import { enrichRun } from './analyze.js';
 import { evaluateAll } from './metrics/index.js';
 import { sessionFigures } from './metrics/session.js';
 import { pluginUsage } from './metrics/plugins.js';
+import { harnessScore } from './metrics/harness.js';
 import { round } from './util.js';
 
 export function gradeOf(score) {
@@ -57,6 +58,7 @@ export function buildScorecard(run, ctx) {
   const taskScore = cases && Number.isFinite(taskDimension?.outcomeScore) ? taskDimension.outcomeScore : null;
   const figures = sessionFigures(run);
   const plugins = pluginUsage(run, ctx.config.taxonomy);
+  const harness = harnessScore(run, plugins, figures);
   const normalized = {};
   for (const [id, weight] of Object.entries(usedWeights)) {
     normalized[id] = round(weight / weightSum, 4);
@@ -123,6 +125,7 @@ export function buildScorecard(run, ctx) {
         },
     figures,
     plugins,
+    harnessScore: harness,
     capability: {
       score: capabilityScore,
       grade: gradeOf(capabilityScore),

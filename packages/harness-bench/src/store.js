@@ -52,6 +52,20 @@ export class Store {
     return readJson(path.join(this.runsDir, 'latest.json'), null);
   }
 
+  /**
+   * Newest saved run that is not a project audit; falls back to the newest
+   * run of any kind. The panel's saved tab is about sessions and tasks, and a
+   * repo audit says nothing about a harness's plugins.
+   */
+  latestRun() {
+    for (const entry of this.index()) {
+      if (entry.mode === 'project') continue;
+      const scorecard = readJson(path.join(this.runDir(entry.runId), 'scorecard.json'), null);
+      if (scorecard) return scorecard;
+    }
+    return this.latest();
+  }
+
   load(runId) {
     const dir = this.runDir(runId);
     const scorecard = readJson(path.join(dir, 'scorecard.json'), null);

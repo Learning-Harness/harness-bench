@@ -215,6 +215,7 @@ const index = engine.runs();
 assert.equal(index.length, 3, 'three saved runs');
 const latest = engine.latest();
 assert.equal(latest.runId, generic.scorecard.runId, 'latest points at the newest run');
+assert.equal(engine.latestRun().runId, generic.scorecard.runId, 'latestRun: newest session run');
 const board = engine.leaderboard();
 assert.equal(board.length, 3, 'one leaderboard row per harness');
 const dshRow = board.find((row) => row.harness === 'dsh');
@@ -232,6 +233,8 @@ const projectRoot = path.join(work, 'fixture-project');
 writeFixtureProject(projectRoot);
 const project = engine.auditProject({ path: projectRoot, name: 'fixture-project' });
 assert.equal(project.scorecard.mode, 'project', 'project mode recorded');
+assert.equal(engine.latest().runId, project.scorecard.runId, 'latest.json is the audit');
+assert.notEqual(engine.latestRun().mode, 'project', 'panel saved tab skips project audits');
 assert.ok(project.scorecard.dimensions.evidence.score >= 80, `evidence ${project.scorecard.dimensions.evidence.score} >= 80`);
 assert.ok(project.scorecard.dimensions.effectiveness.score >= 70, `effectiveness ${project.scorecard.dimensions.effectiveness.score} >= 70`);
 assert.ok(project.scorecard.composite.score >= 80, `project composite ${project.scorecard.composite.score} >= 80`);
@@ -536,6 +539,100 @@ await assert.rejects(new BenchEngine(config).runTask({ task: '03-multi-step-edit
   assert.ok(!synthetic.plugins.some((item) => item.name === 'read'), 'plugins: built-in tools are not plugins');
   const declared = pluginUsage({ toolsOffered: ['team_search'], calls: [] }, { ...DEFAULT_TAXONOMY, toolOwners: { team_search: 'search-plugin' } });
   assert.deepEqual(declared.unused, ['search-plugin'], 'plugins: taxonomy.toolOwners names an unknown tool');
+}
+
+// Harness score: grades the harness (plugins used, working, smooth), never the work.
+{
+  const { harnessScore, harnessBoard, MIN_CALLS } = await import('../src/metrics/harness.js');
+  const { pluginUsage } = await import('../src/metrics/plugins.js');
+  const { sessionFigures } = await import('../src/metrics/session.js');
+  const { DEFAULT_TAXONOMY } = await import('../src/config.js');
+  const usage = { input: 100, output: 50, cacheRead: 900, cacheWrite: 0, total: 1050 };
+  const makeRun = (calls, turns, offered) => ({
+    toolsOffered: offered,
+    calls: calls.map((call, i) => ({ at: i, args: { i }, durationMs: 10, result: { ok: true, isError: false, textBytes: 40 }, ...call })),
+    turns,
+    steps: [{ usage }],
+    log: { retries: 0 },
+    totals: { usage, contextWindow: 1000000, peakContextTokens: 1000, costUsd: 0 },
+    durationMs: 1,
+  });
+  const score = (run) => {
+    const plugins = pluginUsage(run, DEFAULT_TAXONOMY);
+    return harnessScore(run, plugins, sessionFigures(run));
+  };
+  const core = { name: 'read', category: 'core', owner: 'core' };
+  const team = { name: 'team_search', category: 'other', owner: 'unattributed' };
+  const ok = [{ turn: 1, reason: 'completed' }];
+
+  const few = score(makeRun([core, core], ok, ['read']));
+  assert.equal(few.scored, false, 'harness: a session with too few calls is not scored');
+  assert.match(few.reason, new RegExp(`need ${MIN_CALLS}`), 'harness: says why');
+
+  const bare = score(makeRun([core, core, core, core, core, core], ok, ['read']));
+  assert.equal(bare.scored, true, 'harness: enough calls are scored');
+  assert.equal(bare.parts.adoption.score, 0, 'harness: no plugin, no adoption credit');
+  assert.equal(bare.pluginSet, 'none', 'harness: bare DSH has no plugin set');
+
+  const used = score(makeRun([core, core, core, team, team, team], ok, ['read', 'team_search', 'team_index']));
+  assert.deepEqual(used.plugins, ['team'], 'harness: plugin set from offered tools');
+  assert.equal(used.parts.adoption.score, 100, 'harness: every plugin used, half the calls via plugins');
+  assert.ok(used.score > bare.score, 'harness: a used plugin set beats bare DSH');
+
+  const unusedPlugin = score(makeRun([core, core, core, core, core, team], ok, ['read', 'team_search', 'lonely_tool', 'mcp__docs__search']));
+  assert.ok(unusedPlugin.parts.adoption.score < used.parts.adoption.score, 'harness: installed but unused plugins lower adoption');
+
+  const failing = score(makeRun([core, core, core, { ...team, result: { ok: false, isError: true } }, { ...team, result: { ok: false, isError: true } }, team], ok, ['read', 'team_search', 'team_index']));
+  assert.ok(failing.parts.reliability.score < used.parts.reliability.score, 'harness: plugin errors lower reliability');
+
+  const quota = score(makeRun([core, core, core, team, team, team], [...ok, { turn: 2, reason: 'error', errorCode: 'ACCOUNT_QUOTA', errorMessage: 'Insufficient Balance' }, { turn: 3, reason: 'error', errorCode: 'MODEL_SWITCH_COMPACTION_FAILED', errorMessage: 'context compaction failed: Insufficient Balance' }], ['read', 'team_search']));
+  assert.equal(quota.parts.reliability.score, used.parts.reliability.score, 'harness: account/quota failures are not the harness\'s fault');
+  const crash = score(makeRun([core, core, core, team, team, team], [...ok, { turn: 2, reason: 'error', errorCode: 'TOOL_CRASH', errorMessage: 'plugin threw' }], ['read', 'team_search']));
+  assert.ok(crash.parts.reliability.score < used.parts.reliability.score, 'harness: other failed turns count');
+
+  const loop = score(makeRun([core, core, core, { ...team, args: { q: 1 } }, { ...team, args: { q: 1 } }, { ...team, args: { q: 1 } }], ok, ['read', 'team_search']));
+  assert.ok(loop.parts.efficiency.score < used.parts.efficiency.score, 'harness: identical back-to-back calls lower efficiency');
+
+  const board = harnessBoard(
+    [
+      { runId: 'a1', harness: 'dsh:team-a', model: 'm', createdAt: '2026-12-01', score: used },
+      { runId: 'a2', harness: 'dsh', model: 'm', createdAt: '2026-12-02', score: failing },
+      { runId: 'b1', harness: 'dsh', model: 'm', createdAt: '2026-12-02', score: bare },
+      { runId: 'c1', harness: 'dsh', model: 'm', createdAt: '2026-12-02', score: few },
+    ],
+    2,
+  );
+  const teamRow = board.rows.find((row) => row.plugins.join() === 'team');
+  assert.equal(teamRow.sessions, 2, 'board: sessions with the same plugin set are one harness');
+  assert.deepEqual(teamRow.profiles, ['team-a'], 'board: profile names kept as labels');
+  assert.equal(teamRow.ranked, true, 'board: ranked with enough scored sessions');
+  assert.equal(board.rows[0], teamRow, 'board: ranked rows first');
+  const bareRow = board.rows.find((row) => row.key === 'dsh|none');
+  assert.equal(bareRow.sessions, 2, 'board: bare sessions grouped');
+  assert.equal(bareRow.scored, 1, 'board: unscored sessions counted but not averaged');
+  assert.equal(bareRow.ranked, false, 'board: too few scored sessions, not ranked');
+
+  // Through the engine: saved runs feed the board, the route and the tool.
+  const boardEngine = new BenchEngine(resolveConfig({ resultsDir: fs.mkdtempSync(path.join(os.tmpdir(), 'hb-board-')), dataDir: packageRoot }, packageRoot));
+  assert.deepEqual(boardEngine.harnessBoard().rows, [], 'board: empty store, no rows');
+  const { makeTools } = await import('../src/tools.js');
+  const boardTool = makeTools(boardEngine).find((item) => item.name === 'harness_bench_harnesses');
+  assert.ok(boardTool, 'board: harness_bench_harnesses tool registered');
+  const save = (runId, name, calls, file) =>
+    boardEngine.store.saveRun(makeRun(calls, ok, ['read', 'team_search', 'team_index']), { runId, createdAt: runId, harness: { name, model: 'm' }, source: { file }, task: null, mode: 'run', composite: {}, dimensions: {}, totals: {} });
+  save('r1', 'dsh', [core, core, core, team, team], 'sess-a');
+  save('r2', 'dsh', [core, core, core, team, team, team, team], 'sess-a');
+  save('r3', 'dsh', [core, core, core, team, team, team], 'sess-a');
+  save('r4', 'claude-code', [core, core, core, core, core, core], 'transcript');
+  const saved = boardEngine.harnessBoard({ minSessions: 1 });
+  assert.equal(saved.rows.length, 1, 'board: DSH harnesses only by default');
+  assert.equal(saved.otherHarnesses, 1, 'board: other harnesses counted as left out');
+  assert.equal(saved.rows[0].sessions, 1, 'board: one session saved three times counts once');
+  assert.equal(saved.rows[0].calls, 7, 'board: the longest saved copy of a session is used');
+  assert.equal(boardEngine.harnessBoard({ minSessions: 1, all: true }).rows.length, 2, 'board: all=true adds other harnesses');
+  const skilled = score(makeRun([core, core, core, team, { name: 'skill', category: 'skill', skill: 'dsh-doc' }, team], ok, ['read', 'team_search', 'team_index', 'skill']));
+  assert.deepEqual(skilled.skills, ['dsh-doc'], 'harness: skills used are named');
+  assert.equal(skilled.pluginSet, used.pluginSet, 'harness: skills do not split the plugin set');
 }
 
 // Outcome cases (Harness-Bench rules): weights, partial credit, gates, format.

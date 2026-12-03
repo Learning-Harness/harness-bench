@@ -113,10 +113,28 @@ window.__ModuleLoader__.load({
         pluginShare: 'of tool calls went to plugins',
         pluginUnused: 'Installed, never used',
         pluginNone: 'No plugin, skill or MCP tool was used.',
+        harnessScore: 'Harness score',
+        harnessScoreHint: 'How well the harness (DSH + its plugins) ran in this session: are the plugins used, do they work, does the session run smoothly. Grades the harness, not the work. One session is a weak signal: compare on the Harnesses tab.',
+        hsAdoption: 'Plugin use',
+        hsReliability: 'Reliability',
+        hsEfficiency: 'Efficiency',
+        notScored: 'Not scored',
+        sourceBoard: 'Harnesses',
+        boardNote: 'Saved sessions grouped by plugin set. Ranked after {n} sessions with at least 5 tool calls. Grades the harness, not the work; observational, so a harder job can score lower.',
+        boardEmpty: 'No saved session yet. Sessions are saved when they close.',
+        boardHarness: 'Harness (plugins)',
+        boardSessions: 'Sessions',
+        boardScore: 'Score',
+        boardUnranked: 'not ranked yet: too few sessions',
+        noPlugin: 'no plugin',
         sourceSession: "This session",
-        sourceSaved: "Latest saved run",
-        savedProject: "Project audit: how well the repo is harnessed (rules, skills, hooks…), not this session",
+        sourceSaved: "Saved run",
+        savedProject: "Project audit (how well a repo is harnessed)",
         savedSession: "Saved session run",
+        savedTask: "Saved task run",
+        notThisSession: "not this session",
+        isThisSession: "this session",
+        failedTurns: "failed",
         openCharts: "Charts",
         chartsTitle: "Harness Bench charts",
         chartsGuide: "Tokens, context, tool calls and alerts per step",
@@ -233,10 +251,28 @@ window.__ModuleLoader__.load({
         pluginShare: 'lần gọi tool là của plugin',
         pluginUnused: 'Cài nhưng không dùng',
         pluginNone: 'Phiên này không dùng plugin, skill hay MCP nào.',
+        harnessScore: 'Điểm harness',
+        harnessScoreHint: 'Bộ harness (DSH + plugin) vận hành thế nào trong phiên này: plugin có được dùng, có chạy ổn, phiên có trơn tru. Chấm harness, không chấm nội dung công việc. Một phiên chưa nói được nhiều: so sánh ở tab Các harness.',
+        hsAdoption: 'Dùng plugin',
+        hsReliability: 'Ổn định',
+        hsEfficiency: 'Hiệu quả',
+        notScored: 'Chưa chấm',
+        sourceBoard: 'Các harness',
+        boardNote: 'Các phiên đã lưu, gộp theo bộ plugin. Xếp hạng khi có đủ {n} phiên, mỗi phiên ít nhất 5 tool call. Chấm harness, không chấm nội dung; là số liệu quan sát nên việc khó hơn có thể bị điểm thấp hơn.',
+        boardEmpty: 'Chưa có phiên nào được lưu. Phiên được tự lưu khi đóng.',
+        boardHarness: 'Harness (plugin)',
+        boardSessions: 'Phiên',
+        boardScore: 'Điểm',
+        boardUnranked: 'chưa xếp hạng: chưa đủ phiên',
+        noPlugin: 'không plugin',
         sourceSession: "Phiên này",
-        sourceSaved: "Run đã lưu gần nhất",
-        savedProject: "Audit project: repo được dựng harness tốt đến đâu (rules, skills, hooks…), không phải phiên này",
+        sourceSaved: "Run đã lưu",
+        savedProject: "Chấm dự án (repo được dựng harness tốt đến đâu)",
         savedSession: "Run phiên đã lưu",
+        savedTask: "Run task đã lưu",
+        notThisSession: "không phải phiên này",
+        isThisSession: "phiên này",
+        failedTurns: "lỗi",
         openCharts: "Biểu đồ",
         chartsTitle: "Biểu đồ Harness Bench",
         chartsGuide: "Token, context, lượt gọi tool và cảnh báo theo từng bước",
@@ -520,6 +556,57 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       return { cacheRead: point.cacheRead, fresh: point.input, cacheWrite: point.cacheWrite, output: point.output };
     }
 
+    /** Saved sessions grouped by plugin set and ranked on the harness score. */
+    function HarnessBoard({ board, t }) {
+      const rows = Array.isArray(board && board.rows) ? board.rows : [];
+      if (rows.length === 0) return h('p', { className: 'hb-note' }, t('boardEmpty'));
+      let rank = 0;
+      const body = rows.map((row) => {
+        const skills = Array.isArray(row.skills) ? row.skills : [];
+        const name = (row.harness !== 'dsh' ? row.harness + ' · ' : '') + (row.profiles.length ? row.profiles.join(', ') + ': ' : '') + (row.plugins.length ? row.plugins.join(', ') : t('noPlugin')) + (skills.length ? ` + ${skills.length} skill` : '');
+        const place = row.ranked ? String(++rank) + '. ' : '';
+        const parts = row.parts || {};
+        return h(
+          'tr',
+          { key: row.key, className: row.ranked ? undefined : 'hb-unused', title: row.harness + ' · ' + name + (skills.length ? ' (' + skills.join(', ') + ')' : '') + (row.ranked ? '' : ' · ' + t('boardUnranked')) + (row.models.length ? ' · ' + row.models.join(', ') : '') + ` · ${t('hsAdoption')} ${parts.adoption ?? '—'} · ${t('hsReliability')} ${parts.reliability ?? '—'} · ${t('hsEfficiency')} ${parts.efficiency ?? '—'}` },
+          h('td', null, place + name),
+          h('td', null, `${row.scored}/${row.sessions}`),
+          h('td', null, row.score === null ? '—' : String(row.score)),
+          h('td', null, parts.adoption ?? '—'),
+          h('td', null, parts.reliability ?? '—'),
+          h('td', null, parts.efficiency ?? '—'),
+        );
+      });
+      return h(
+        'div',
+        null,
+        h(
+          'table',
+          { className: 'hb-ptable' },
+          h('thead', null, h('tr', null, ...['boardHarness', 'boardSessions', 'boardScore', 'hsAdoption', 'hsReliability', 'hsEfficiency'].map((key) => h('th', { key }, t(key))))),
+          h('tbody', null, body),
+        ),
+        h('p', { className: 'hb-note' }, t('boardNote').replace('{n}', String(board.minSessions))),
+      );
+    }
+
+    /** One line naming a saved run: kind, subject, time, and whether it is the open session. */
+    function savedNote(card, sessionId, t) {
+      const kind = card.mode === 'project' ? t('savedProject') : card.task ? t('savedTask') : t('savedSession');
+      const file = card.source && card.source.file ? String(card.source.file) : '';
+      const subject = card.mode === 'project'
+        ? (card.subject && card.subject.name) || file
+        : card.task
+          ? `${card.task.suite}/${card.task.id}`
+          : (/session-[0-9a-f-]{8}/i.exec(file + ' ' + (card.runId || '')) || [''])[0];
+      const own = card.mode !== 'project' && sessionId && (file.includes(sessionId) || String(card.runId || '').includes(sessionId));
+      const parts = [kind];
+      if (subject) parts.push(subject);
+      if (card.createdAt) parts.push(new Date(card.createdAt).toLocaleString());
+      parts.push(own ? t('isThisSession') : t('notThisSession'));
+      return parts.join(' · ');
+    }
+
     /** Readout for the hovered step, shared by the token and context charts. */
     function Readout(props) {
       const { point, contextWindow, t } = props;
@@ -758,6 +845,7 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
       // Which result is shown: this session's runtime scorecard, or the latest
       // saved run (which may be a project audit or another session).
       const [source, setSource] = useState('session');
+      const [board, setBoard] = useState(null);
       const base = (typeof window !== 'undefined' && window.__HARNESS_BENCH_API__) || '/harness-bench/api';
 
       // Live figures ride the `harnessBench` projection: the session-scope slot
@@ -797,15 +885,27 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         }
       }, [base, sessionId]);
 
+      const loadBoard = useCallback(async () => {
+        try {
+          const response = await fetch(`${base}/harnesses`, { headers: { accept: 'application/json' } });
+          if (!response.ok) return;
+          setBoard(await response.json());
+        } catch {
+          /* board route unavailable: hide the tab */
+        }
+      }, [base]);
+
       const load = useCallback(() => {
         loadSaved();
         loadLive();
-      }, [loadSaved, loadLive]);
+        loadBoard();
+      }, [loadSaved, loadLive, loadBoard]);
 
       useEffect(() => {
         loadSaved();
         loadLive();
-      }, [loadSaved, loadLive]);
+        loadBoard();
+      }, [loadSaved, loadLive, loadBoard]);
 
       useEffect(() => {
         if (liveTurns < 1) return undefined;
@@ -814,8 +914,10 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         return () => clearTimeout(timer);
       }, [liveTurns, loadLive]);
 
-      const showSaved = source === 'saved' || !liveCard;
-      const scorecard = showSaved ? savedCard : liveCard;
+      const showBoard = source === 'board' && Boolean(board);
+      const showSaved = !showBoard && (source === 'saved' || !liveCard);
+      const scorecard = showBoard ? null : showSaved ? savedCard : liveCard;
+      const current = showBoard ? 'board' : showSaved ? 'saved' : 'session';
 
       useEffect(() => {
         if (!open) return undefined;
@@ -831,30 +933,38 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
         else setOpen((value) => !value);
       }, [sidebar, props.openCharts]);
       const scoreKind = scorecard && scorecard.composite ? scorecard.composite.kind : null;
-      const headline = !scorecard
+      // The status-bar badge speaks for the open session only: Q for a task
+      // run, failed turns for a chat session, nothing for a saved run of
+      // another session or project.
+      const ownKind = liveCard && liveCard.composite ? liveCard.composite.kind : null;
+      const ownFailed = liveCard && liveCard.figures ? liveCard.figures.turnsFailed : 0;
+      const headline = !liveCard
         ? ''
-        : scoreKind === 'task'
-          ? `Q ${scorecard.composite.score}`
-          : scoreKind === 'observed'
-            ? ''
-            : `${scorecard.composite.score} (${scorecard.composite.grade})`;
+        : ownKind === 'task'
+          ? `Q ${liveCard.composite.score}`
+          : ownFailed > 0
+            ? `${ownFailed} ${t('failedTurns')}`
+            : '';
 
       const body = [];
       if (live) body.push(h(LiveSection, { key: 'live', live, t, hideAlerts: Array.isArray(live.series) && live.series.length > 0 }));
-      const chartTimeline = live && Array.isArray(live.series) && live.series.length > 0 ? live : savedCard && savedCard.timeline;
+      const chartTimeline = showBoard ? null : live && Array.isArray(live.series) && live.series.length > 0 ? live : showSaved && savedCard ? savedCard.timeline : null;
       const charts = chartTimeline ? h(Charts, { key: 'charts', timeline: chartTimeline, t }) : null;
-      if (liveCard || savedCard) {
+      if (liveCard || savedCard || board) {
         const tab = (id, label, enabled) =>
-          h('button', { type: 'button', key: id, className: 'hb-seg-btn' + ((id === 'saved') === showSaved ? ' is-on' : ''), disabled: !enabled, 'aria-pressed': (id === 'saved') === showSaved, onClick: () => setSource(id) }, label);
-        body.push(h('div', { className: 'hb-segbar', role: 'group', key: 'switch' }, tab('session', t('sourceSession'), Boolean(liveCard)), tab('saved', t('sourceSaved'), Boolean(savedCard))));
-        const note = showSaved
+          h('button', { type: 'button', key: id, className: 'hb-seg-btn' + (id === current ? ' is-on' : ''), disabled: !enabled, 'aria-pressed': id === current, onClick: () => { setSource(id); if (id === 'board') loadBoard(); } }, label);
+        body.push(h('div', { className: 'hb-segbar', role: 'group', key: 'switch' }, tab('session', t('sourceSession'), Boolean(liveCard)), tab('saved', t('sourceSaved'), Boolean(savedCard)), tab('board', t('sourceBoard'), Boolean(board))));
+        const note = showBoard
+          ? ''
+          : showSaved
           ? savedCard
-            ? (savedCard.mode === 'project' ? t('savedProject') : t('savedSession')) + (savedCard.createdAt ? ' · ' + new Date(savedCard.createdAt).toLocaleString() : '')
+            ? savedNote(savedCard, sessionId, t)
             : ''
           : t('liveSource') + (liveCard.partial ? ' · ' + t('partial') : '');
         if (note) body.push(h('div', { className: 'hb-sub', key: 'source' }, note));
       }
-      if (loading && !scorecard) body.push(h('p', { className: 'hb-loading', key: 'loading' }, t('loading')));
+      if (showBoard) body.push(h(HarnessBoard, { key: 'board', board, t }));
+      else if (loading && !scorecard) body.push(h('p', { className: 'hb-loading', key: 'loading' }, t('loading')));
       else if (error && !scorecard && !live) {
         body.push(h('p', { className: 'hb-err', key: 'error' }, error));
         body.push(h('p', { className: 'hb-note', key: 'hint' }, t('hint')));
@@ -943,6 +1053,37 @@ body[data-ds-dark-theme] .hb-viz{--hb-s1:#338ced;--hb-s2:#e76624;--hb-s3:#00a888
             if (Number.isFinite(pluginStats.share)) notes.push(`${Math.round(pluginStats.share * 1000) / 10}% ${t('pluginShare')} (${formatNumber(pluginStats.pluginCalls)} / ${formatNumber(pluginStats.pluginCalls + pluginStats.builtinCalls)}).`);
             if (pluginStats.unused.length > 0) notes.push(`${t('pluginUnused')}: ${pluginStats.unused.join(', ')}.`);
             if (notes.length > 0) body.push(h('p', { className: 'hb-note', key: 'plugins-note' }, notes.join(' ')));
+          }
+        }
+
+        const hs = scorecard.harnessScore;
+        if (hs) {
+          body.push(
+            h(
+              'div',
+              { className: 'hb-section', key: 'hs-title', title: t('harnessScoreHint') },
+              t('harnessScore') + ': ' + (hs.scored ? `${hs.score} / 100 (${hs.grade})` : t('notScored')),
+            ),
+          );
+          if (!hs.scored) body.push(h('p', { className: 'hb-note', key: 'hs-why' }, hs.reason));
+          else {
+            body.push(
+              h(
+                'div',
+                { className: 'hb-dims', key: 'hs-parts' },
+                [['adoption', 'hsAdoption'], ['reliability', 'hsReliability'], ['efficiency', 'hsEfficiency']].map(([id, label]) => {
+                  const part = hs.parts[id] || {};
+                  const value = Number.isFinite(part.score) ? part.score : 0;
+                  return h(
+                    'div',
+                    { className: 'hb-dim', key: id, title: part.detail || '' },
+                    h('span', { className: 'hb-dim-label' }, t(label)),
+                    h('span', { className: 'hb-track', role: 'img', 'aria-label': `${t(label)} ${value}` }, h('span', { className: 'hb-fill', style: { width: Number.isFinite(part.score) ? `${Math.max(2, value)}%` : '0%', background: scoreColor(value) } })),
+                    h('span', { className: 'hb-dim-score' }, Number.isFinite(part.score) ? part.score : '—'),
+                  );
+                }),
+              ),
+            );
           }
         }
 

@@ -161,8 +161,9 @@ export const DEFAULT_LIVE = {
   enabled: true,
   // Events retained per live session for turn-end rescoring; older events are dropped and the run is marked partial.
   maxEvents: 20000,
-  // Persist the live scorecard as a saved run when a session is disposed.
-  saveOnDispose: false,
+  // Persist the scorecard when a session closes (after at least one turn), so
+  // every session leaves a saved run without a manual scan.
+  saveOnDispose: true,
   // Identical tool call (name + arguments) repeated this many times in a row raises a loop alert.
   repeatCallAlert: 3,
   // Consecutive failing tool results that raise an error-streak alert.

@@ -70,6 +70,7 @@ harness_bench_scan        source="C:\path\transcript.jsonl" adapter="claude-code
 harness_bench_scan        source="latest" suite="core" task="01-token-heavy-read"
 harness_bench_project     path="D:\path\to\finished-project"    # audit dự án đã xong
 harness_bench_report      runId="…"
+harness_bench_harnesses                                         # xếp hạng các bộ harness (bộ plugin)
 harness_bench_leaderboard
 harness_bench_list_suites
 ```
@@ -90,7 +91,8 @@ Chế độ **Live** và **Run** dùng chung pipeline và tách ba phần, theo 
 
 - **Điểm task Q** chỉ có khi task được chạy bằng runner: `Q = g · Σ w·x` trên 3–8 case của task, mỗi case chỉ được tính khi mọi check pass, gate an toàn fail thì Q = 0. Chạy lặp hoặc leaderboard báo thêm Mean Q, R0.8 và R1 kèm khoảng tin cậy bootstrap 95%.
 - **Số liệu phiên** (lượt lỗi, tool lỗi, token mới, cache hit, context đỉnh, chi phí) là số thô. Phiên chat thường **không được chấm điểm**, chỉ có số liệu.
-- **Plugin**: plugin, skill, MCP nào được dùng, gọi bao nhiêu lần, lỗi bao nhiêu, kết quả trả về tốn bao nhiêu token, plugin nào cài mà không dùng, và bao nhiêu % lần gọi tool là của plugin. Số thô, không tính điểm.
+- **Plugin**: plugin, skill, MCP nào được dùng, gọi bao nhiêu lần, lỗi bao nhiêu, kết quả trả về tốn bao nhiêu token, plugin nào cài mà không dùng, và bao nhiêu % lần gọi tool là của plugin.
+- **Điểm harness**: chấm bộ harness (DSH + plugin), không chấm nội dung công việc. Ba phần: **dùng plugin** (plugin cài có được gọi không, bao nhiêu % lần gọi đi qua plugin), **ổn định** (lỗi plugin, lỗi tool, lượt xong; lỗi do hết quota, xác thực, mạng không tính), **hiệu quả** (cache hit, gọi lặp, chuỗi lỗi). Có cho từng phiên (≥ 5 tool call) và gộp theo bộ plugin ở tab **Các harness** / `harness_bench_harnesses`, xếp hạng khi đủ 3 phiên.
 - **Năng lực harness**: checklist về những gì log ghi lại, kiểm giá trị chứ không chỉ kiểm có trường (tokens 30%, logging 30%, calls 25%, reproducibility 15%; visualization chỉ là khai báo nên hiện ra nhưng không tính điểm; check bắt buộc fail thì chiều đó bằng 0). Phần này dùng để so harness, không để chấm phiên. Log DSH v4 hiện được 81,7: chưa ghi token suy luận, chi phí thực, token theo tool call, tool thuộc plugin nào, phiên bản DSH.
 
 Chi tiết nằm ở [`docs/DETAIL.md`](packages/harness-bench/docs/DETAIL.md).
@@ -99,7 +101,7 @@ Chi tiết nằm ở [`docs/DETAIL.md`](packages/harness-bench/docs/DETAIL.md).
 
 Với DSH, một bộ harness là một **profile** (tập plugin + cấu hình). Hai cách xem:
 
-1. **Mở một phiên đã chạy** với profile của nhóm: panel có mục **Plugin** cho biết plugin nào được dùng, hiệu quả ra sao.
+1. **Dùng profile của nhóm để làm việc bình thường**: mỗi phiên tự lưu khi đóng. Tab **Các harness** trên panel (hoặc `harness_bench_harnesses`) gộp các phiên theo bộ plugin và xếp hạng theo điểm harness. Mục **Plugin** trong từng phiên cho biết plugin nào được dùng, lỗi ra sao.
 2. **So với DSH gốc trên cùng task**:
 
    ```

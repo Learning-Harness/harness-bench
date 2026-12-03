@@ -11,6 +11,9 @@ import { renderReport } from './report.js';
 import { runTask } from './runner.js';
 import { buildTimeline } from './live/timeline.js';
 import { buildScorecard } from './rubric.js';
+import { harnessBoard, harnessScore } from './metrics/harness.js';
+import { pluginUsage } from './metrics/plugins.js';
+import { sessionFigures } from './metrics/session.js';
 import { readSessionFile } from './session-file.js';
 import { Store } from './store.js';
 import { aggregateRuns } from './stats.js';
@@ -155,12 +158,66 @@ export class BenchEngine {
     return this.store.latest();
   }
 
+  /** Saved run for the panel: newest session or task run, else the newest of any kind. */
+  latestRun() {
+    return this.store.latestRun();
+  }
+
   runs() {
     return this.store.index();
   }
 
   leaderboard() {
     return this.store.leaderboard();
+  }
+
+  /**
+   * Harness board: saved session and task runs grouped by harness (plugin
+   * set), scored on how the plugins are used and behave, never on the work.
+   * Scores are recomputed from run.json so runs saved by older versions count
+   * too; a session saved twice counts once (newest copy).
+   */
+  harnessBoard(options = {}) {
+    const minSessions = Number.isFinite(options.minSessions) ? options.minSessions : 3;
+    // A team harness is DSH + plugins; other harnesses (Claude Code…) only on request.
+    const all = options.all === true;
+    const index = this.store.index();
+    const stamp = index.map((entry) => entry.runId).join(',');
+    if (this.boardCache?.stamp === stamp && this.boardCache.minSessions === minSessions && this.boardCache.all === all) return this.boardCache.board;
+    // One copy per session: a session saved mid-run and again later keeps the
+    // copy with the most tool calls (newest on a tie). Task runs are distinct.
+    const bySession = new Map();
+    let skipped = 0;
+    for (const entry of index) {
+      if (entry.mode === 'project') continue;
+      let loaded;
+      try {
+        loaded = this.store.load(entry.runId);
+      } catch {
+        continue;
+      }
+      const { run, scorecard } = loaded;
+      if (!run || !Array.isArray(run.calls)) continue;
+      const family = String(scorecard.harness?.name ?? '').split(':')[0];
+      if (!all && family !== 'dsh') {
+        skipped += 1;
+        continue;
+      }
+      const source = scorecard.source?.file ?? null;
+      const key = source && !scorecard.task ? source : scorecard.runId;
+      const kept = bySession.get(key);
+      if (kept && kept.run.calls.length >= run.calls.length) continue;
+      bySession.set(key, { run, scorecard });
+    }
+    const sessions = [];
+    for (const { run, scorecard } of bySession.values()) {
+      const plugins = pluginUsage(run, this.config.taxonomy);
+      const score = harnessScore(run, plugins, sessionFigures(run));
+      sessions.push({ runId: scorecard.runId, createdAt: scorecard.createdAt, harness: scorecard.harness?.name, model: scorecard.harness?.model, score });
+    }
+    const board = { ...harnessBoard(sessions, minSessions), sessions: sessions.length, otherHarnesses: skipped };
+    this.boardCache = { stamp, minSessions, all, board };
+    return board;
   }
 
   /** Compact, model-facing summary of a scan. */
@@ -189,6 +246,7 @@ export class BenchEngine {
       capability: scorecard.capability ? { score: scorecard.capability.score, grade: scorecard.capability.grade } : null,
       figures: scorecard.figures ?? null,
       pluginUsage: scorecard.plugins ?? null,
+      harnessScore: scorecard.harnessScore ?? null,
       dimensions,
       totals: scorecard.totals,
       topTools: scorecard.dimensions.calls?.evidence?.topTools ?? [],
@@ -245,7 +303,7 @@ export class BenchEngine {
         kind: 'exact',
         path: `${base}/latest`,
         resource: async () => {
-          const scorecard = this.latest();
+          const scorecard = this.latestRun();
           return json(scorecard ? { empty: false, scorecard } : { empty: true });
         },
       }),
@@ -269,6 +327,13 @@ export class BenchEngine {
         kind: 'exact',
         path: `${base}/leaderboard`,
         resource: async () => json({ leaderboard: this.leaderboard() }),
+      }),
+    );
+    disposers.push(
+      webServer.register({
+        kind: 'exact',
+        path: `${base}/harnesses`,
+        resource: async () => json(this.harnessBoard()),
       }),
     );
     if (typeof webServer.tapIndex === 'function') {
