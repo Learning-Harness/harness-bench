@@ -17,53 +17,6 @@ export class Store {
   constructor(resultsDir) {
     this.resultsDir = resultsDir;
     this.runsDir = path.join(resultsDir, 'runs');
-    this.benchmarkResultsDir = path.join(resultsDir, 'benchmark-results');
-  }
-
-  saveBenchmarkResult(scorecard) {
-    const dir = path.join(this.benchmarkResultsDir, scorecard.runId);
-    writeJson(path.join(dir, 'scorecard.json'), scorecard);
-    writeJson(path.join(this.benchmarkResultsDir, 'latest.json'), scorecard);
-    const index = readJson(path.join(this.benchmarkResultsDir, 'index.json'), []);
-    const rows = Array.isArray(index) ? index.filter((item) => item.runId !== scorecard.runId) : [];
-    rows.unshift({
-      runId: scorecard.runId,
-      benchmarkId: scorecard.benchmarkId,
-      benchmark: scorecard.benchmark,
-      version: scorecard.version,
-      split: scorecard.split,
-      track: scorecard.track,
-      complete: scorecard.coverage.complete,
-      expectedTasks: scorecard.coverage.expectedTasks,
-      scoredTasks: scorecard.coverage.scoredTasks,
-      unscoredTasks: scorecard.coverage.unscoredTasks,
-      importedAt: scorecard.importedAt,
-    });
-    writeJson(path.join(this.benchmarkResultsDir, 'index.json'), rows.slice(0, 100));
-    return { dir, scorecardPath: path.join(dir, 'scorecard.json') };
-  }
-
-  latestBenchmarkResult() {
-    return readJson(path.join(this.benchmarkResultsDir, 'latest.json'), null);
-  }
-
-  latestBenchmarkResults() {
-    const seen = new Set();
-    const results = [];
-    for (const entry of this.benchmarkResults()) {
-      // WorkBuddy tracks use separate task populations and must remain visible.
-      const key = `${entry.benchmarkId}:${entry.track ?? ''}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const scorecard = readJson(path.join(this.benchmarkResultsDir, entry.runId, 'scorecard.json'), null);
-      if (scorecard) results.push(scorecard);
-    }
-    return results;
-  }
-
-  benchmarkResults() {
-    const value = readJson(path.join(this.benchmarkResultsDir, 'index.json'), []);
-    return Array.isArray(value) ? value : [];
   }
 
   runDir(runId) {
